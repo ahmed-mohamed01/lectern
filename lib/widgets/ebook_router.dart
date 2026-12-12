@@ -121,7 +121,7 @@ Future<void> openEbookReader(
   }
   forkMiniPlayerReading(); // Fork: no paused mini player over a book
   await Navigator.of(context, rootNavigator: true).push(
-    forkReaderRoute(context, (_) => ext == 'epub' ? ForkOpeningScreen(title: title, child: viewer) : viewer), // Fork: closes into the Read button
+    forkReaderRoute(context, (c) => ext == 'epub' ? ForkOpeningScreen(title: title, cover: forkOpeningCover(c, itemId), child: viewer) : viewer), // Fork: closes into the Read button
   );
 }
 

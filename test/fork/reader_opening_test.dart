@@ -1,8 +1,29 @@
+import 'dart:async';
+
 import 'package:absorb/services/player_settings.dart';
 import 'package:absorb/widgets/expressive.dart';
 import 'package:absorb/widgets/fork/reader_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// A cover that arrives when the test says so.
+class _Cover extends ImageProvider<_Cover> {
+  final image = Completer<ImageInfo>();
+  @override
+  Future<_Cover> obtainKey(ImageConfiguration configuration) async => this;
+  @override
+  ImageStreamCompleter loadImage(_Cover key, ImageDecoderCallback decode) =>
+      OneFrameImageStreamCompleter(image.future);
+
+  Future<void> arrive(WidgetTester tester, int width, int height) async {
+    final picture = await tester.runAsync(
+      () => createTestImage(width: width, height: height),
+    );
+    image.complete(ImageInfo(image: picture!));
+    await tester.pump();
+    await tester.pump();
+  }
+}
 
 void main() {
   late BuildContext page;
@@ -66,6 +87,49 @@ void main() {
     await tester.pump();
     expect(opacity(tester), 0);
     expect(tester.takeException(), isNull);
+  });
+
+  group('the cover beside the title', () {
+    Widget covered(_Cover cover) => MaterialApp(
+      home: ForkOpeningScreen(
+        title: 'Aces',
+        cover: cover,
+        child: const Text('page'),
+      ),
+    );
+
+    for (final (shape, width, ratio) in [
+      ('square', 60, 1.0),
+      ('portrait', 40, 2 / 3),
+    ]) {
+      testWidgets('comes up with it, $shape', (tester) async {
+        final cover = _Cover();
+        await tester.pumpWidget(covered(cover));
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(find.text('Aces'), findsNothing);
+        await cover.arrive(tester, width, 60);
+        final box = tester.getSize(find.byType(RawImage));
+        expect(box.width / box.height, closeTo(ratio, 0.01));
+        expect(
+          tester.getRect(find.text('Aces')).left,
+          greaterThan(tester.getRect(find.byType(RawImage)).right),
+        );
+        await tester.pumpWidget(const SizedBox());
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('is left out when it comes late', (tester) async {
+      final cover = _Cover();
+      await tester.pumpWidget(covered(cover));
+      await tester.pump(const Duration(milliseconds: 160));
+      final title = tester.getRect(find.text('Aces'));
+      await cover.arrive(tester, 60, 60);
+      expect(find.byType(RawImage), findsNothing);
+      expect(tester.getRect(find.text('Aces')), title);
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('on e-ink it goes at once, without a fade', (tester) async {

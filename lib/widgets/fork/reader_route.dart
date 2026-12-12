@@ -8,7 +8,7 @@ import 'back_gesture.dart';
 import 'held_insets.dart';
 import 'motion.dart';
 
-export 'reader_opening.dart' show ForkOpeningScreen;
+export 'reader_opening.dart' show ForkOpeningScreen, forkOpeningCover;
 
 /// The button under the last tap, so a book opened by it can grow out of
 /// that button and close back into it.
