@@ -507,9 +507,11 @@ class _BackupSyncScreenState extends State<BackupSyncScreen> {
                   onChanged: _busy
                       ? null
                       : (v) async {
+                          if (v && !await ForkBoSettingsSync.turnOn()) return; // Fork: asks which copy wins
                           await _sync.setEnabled(v);
                           if (!mounted) return;
                           setState(() => _enabled = v);
+                          _load(); // Fork: turning on may have synced
                         },
                 ),
 

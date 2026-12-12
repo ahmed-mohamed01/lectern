@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:absorb/services/fork/corner_style.dart';
 import 'package:absorb/services/fork/theme/bo_palette.dart';
 import 'package:absorb/services/fork/theme/bo_theme.dart';
@@ -13,7 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 int _hex(Color c) => c.toARGB32() & 0xFFFFFF;
 
 void main() {
-  // Each test starts as a new install: no saved theme, the Absorb theme worn.
+  // Each test starts as a new install: no saved theme, the default look worn.
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ForkTheme.resetForTest();
@@ -210,11 +212,73 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  group('Absorb theme', () {
-    test('is where a new install starts', () async {
+  group('a new install', () {
+    setUp(ForkTheme.resetForTest);
+
+    test('starts on the BookOrbit style in dark, with theme sync off', () async {
       SharedPreferences.setMockInitialValues({});
       await ForkTheme.load();
+      final s = ForkTheme.notifier.value;
+      expect(s.style?.name, 'BookOrbit');
+      expect(s.background, 'orbit');
+      expect(s.tint, const Color(0xFFE5C275));
+      expect(s.prefs.theme, 'dark');
+      expect(s.followBookOrbit, isFalse);
+    });
+
+    test('keeps the first pick whole after a restart, sync still off', () async {
+      SharedPreferences.setMockInitialValues({});
+      await ForkTheme.load();
+      ForkTheme.applyTemplate(boThemeTemplates[1]);
+      final picked = ForkTheme.notifier.value;
+      await ForkTheme.pendingSaves;
+      await ForkTheme.load();
+      expect(ForkTheme.notifier.value, picked);
+      expect(picked.tint, isNull);
+      expect(picked.followBookOrbit, isFalse);
+    });
+
+    test('a theme picked before this default keeps its look and its sync', () async {
+      final old = boThemeTemplates[1].applyTo(BoThemePrefs.defaults);
+      SharedPreferences.setMockInitialValues({
+        'forkThemeAbsorbLook': false,
+        'forkThemePrefs': jsonEncode(old.toJson()),
+      });
+      await ForkTheme.load();
+      final s = ForkTheme.notifier.value;
+      expect(s.prefs, old);
+      expect(s.tint, isNull);
+      expect(s.absorbBackground, isNull);
+      expect(s.followBookOrbit, isTrue);
+    });
+
+    test('a mode changed offline while following by choice is still owed after a restart', () async {
+      SharedPreferences.setMockInitialValues({});
+      await ForkTheme.load();
+      ForkTheme.setFollowBookOrbit(true);
+      ForkTheme.userPickedMode('light');
+      await ForkTheme.pendingSaves;
+      await ForkTheme.load();
+      await ForkTheme.pendingSaves;
+      expect((await SharedPreferences.getInstance()).getStringList('forkThemeUnsent'), ['theme']);
+    });
+
+    test('a change left unsent under the old default is never sent', () async {
+      SharedPreferences.setMockInitialValues({
+        'forkThemeUnsent': ['theme'],
+      });
+      await ForkTheme.load();
+      await ForkTheme.pendingSaves;
+      expect((await SharedPreferences.getInstance()).getStringList('forkThemeUnsent'), isNull);
+    });
+  });
+
+  group('Absorb theme', () {
+    test('stays for an account that chose it', () async {
+      SharedPreferences.setMockInitialValues({'forkThemeAbsorbLook': true});
+      await ForkTheme.load();
       expect(ForkTheme.absorbLook, isTrue);
+      expect(ForkTheme.notifier.value.followBookOrbit, isTrue);
     });
 
     final upLight = ColorScheme.fromSeed(seedColor: const Color(0xFF7C6FBF));
@@ -260,7 +324,7 @@ void main() {
 
   group('changes', () {
     test('a pick that matches the hidden prefs still leaves the Absorb theme', () {
-      expect(ForkTheme.absorbLook, isTrue);
+      ForkTheme.useAbsorbLook();
       ForkTheme.update((p) => p.copyWith(theme: 'light'), mode: true);
       expect(ForkTheme.absorbLook, isTrue);
       ForkTheme.setAccent(ForkTheme.prefs.accent);
@@ -590,8 +654,9 @@ void main() {
   testWidgets('the Sync switch turns off and on', (tester) async {
     SharedPreferences.setMockInitialValues({});
     ForkTheme.status.value = ForkThemeSyncStatus.synced;
+    ForkTheme.setFollowBookOrbit(true);
     addTearDown(() {
-      ForkTheme.setFollowBookOrbit(true);
+      ForkTheme.setFollowBookOrbit(false);
       ForkTheme.status.value = ForkThemeSyncStatus.offServer;
     });
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: ForkThemeScreen())));

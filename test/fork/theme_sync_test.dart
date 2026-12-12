@@ -58,7 +58,8 @@ void main() {
   late _Server server;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    // An account that follows its BookOrbit theme, under the Absorb look.
+    SharedPreferences.setMockInitialValues({'forkThemeAbsorbLook': true});
     forkPerfTestReset();
     ForkTheme.resetForTest();
     ForkThemeSync.sendDelay = const Duration(milliseconds: 20);
@@ -176,6 +177,7 @@ void main() {
       await UserAccountService().init();
     }
 
+    addTearDown(() => signInAs(''));
     await signInAs('a@one');
     server.readDelay = const Duration(milliseconds: 60);
     ForkThemeSync.attach(server.api());
@@ -186,6 +188,21 @@ void main() {
     await settle();
     expect(ForkTheme.prefs.accent, 'teal');
     expect(ForkTheme.status.value, ForkThemeSyncStatus.synced);
+  });
+
+  test('a new install neither takes nor sends a theme until sync is turned on', () async {
+    SharedPreferences.setMockInitialValues({});
+    await ForkTheme.load();
+    ForkThemeSync.attach(server.api());
+    await idle();
+    expect(ForkTheme.notifier.value.style?.name, 'BookOrbit');
+    ForkTheme.applyTemplate(boThemeTemplates[1]);
+    await settle();
+    expect(server.writes, isEmpty);
+    ForkTheme.setFollowBookOrbit(true);
+    await settle();
+    expect(ForkTheme.prefs.accent, 'orange');
+    expect(server.writes, isEmpty);
   });
 
   test('an empty account is left empty under the Absorb theme, and seeded on a pick', () async {

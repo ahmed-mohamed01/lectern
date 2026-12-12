@@ -114,6 +114,100 @@ class ForkSettingsVersion {
   }
 }
 
+/// When the copy in [body] was uploaded, by the uploading device's clock.
+DateTime? forkSettingsSavedAt(String body) {
+  final payload = jsonDecode(body);
+  final at = payload is Map ? payload['syncedAt'] : null;
+  return at is num && at > 0
+      ? DateTime.fromMillisecondsSinceEpoch(at.toInt())
+      : null;
+}
+
+/// Takes out of the copy in [body] every highlight another device made that
+/// BookOrbit had not been sent when the copy was made. Imported, it would be
+/// sent from here the next time the book opens, even one deleted since. The
+/// ones taken out come back as `held`, per ebook, so the next upload can carry
+/// them ([forkWithHeldHighlights]) and the device that made them keeps them.
+/// [local] is this device's own saved notes for an ebook: a highlight it
+/// already has stays, as this device has it.
+({String body, Map<String, List<dynamic>> held}) forkHoldUnsentHighlights(
+  String body,
+  String? Function(String itemId) local,
+) {
+  final held = <String, List<dynamic>>{};
+  final payload = jsonDecode(body);
+  final notes = payload is Map ? payload['ebookAnnotations'] : null;
+  if (notes is! Map) return (body: body, held: held);
+  var changed = false;
+  for (final itemId in notes.keys.cast<String>().toList()) {
+    final incoming = _notesIn(notes[itemId]);
+    if (incoming == null) {
+      // Unreadable: this device's own notes are not replaced by it.
+      notes.remove(itemId);
+      changed = true;
+      continue;
+    }
+    if (!incoming.any(_unsent)) continue;
+    final saved = local(itemId);
+    final mine = {for (final a in _notesIn(saved) ?? const <Map>[]) a['id']: a};
+    final keep = <Map>[];
+    for (final a in incoming) {
+      if (!_unsent(a)) {
+        keep.add(a);
+      } else if (mine[a['id']] case final own?) {
+        keep.add(own);
+      } else {
+        (held[itemId] ??= []).add(a);
+      }
+    }
+    if (keep.isEmpty && saved == null) {
+      notes.remove(itemId);
+    } else {
+      notes[itemId] = jsonEncode(keep);
+    }
+    changed = true;
+  }
+  return (body: changed ? jsonEncode(payload) : body, held: held);
+}
+
+/// Puts [held] highlights back into [payload] before it is uploaded, leaving
+/// out any the payload has by now, under their own id or at the same place.
+void forkWithHeldHighlights(Map<String, dynamic> payload, Object? held) {
+  if (held is! Map || held.isEmpty) return;
+  final notes = Map<String, dynamic>.from(
+    payload['ebookAnnotations'] as Map? ?? const {},
+  );
+  held.forEach((itemId, waiting) {
+    if (waiting is! List) return;
+    final now = _notesIn(notes[itemId] ?? '[]');
+    if (now == null) return;
+    final missing = waiting.whereType<Map>().where(
+      (h) => !now.any(
+        (a) =>
+            a['id'] == h['id'] ||
+            (a['type'] == 'highlight' && a['cfi'] == h['cfi']),
+      ),
+    );
+    notes['$itemId'] = jsonEncode([...now, ...missing]);
+  });
+  payload['ebookAnnotations'] = notes;
+}
+
+/// A highlight still waiting to be sent. One with no text never is.
+bool _unsent(Map a) =>
+    a['type'] == 'highlight' &&
+    a['sid'] == null &&
+    '${a['text'] ?? ''}'.trim().isNotEmpty;
+
+List<Map>? _notesIn(Object? raw) {
+  if (raw is! String) return null;
+  try {
+    return (jsonDecode(raw) as List).cast<Map>().toList();
+  } catch (_) {
+    return null;
+  }
+}
+
 String forkSettingsSyncSummary({
   String? host,
   String? lastDevice,

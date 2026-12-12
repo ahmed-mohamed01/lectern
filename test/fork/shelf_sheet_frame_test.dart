@@ -6,9 +6,14 @@ import 'package:absorb/widgets/fork/shelf_sheet_frame.dart';
 import 'package:absorb/widgets/fork/theme/backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(ForkTheme.resetForTest);
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    ForkTheme.resetForTest();
+    ForkTheme.useAbsorbLook();
+  });
 
   final theme = ThemeData(
     colorScheme: ColorScheme.fromSeed(seedColor: Colors.amber, brightness: Brightness.dark),

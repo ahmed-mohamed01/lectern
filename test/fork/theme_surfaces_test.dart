@@ -47,6 +47,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ForkTheme.resetForTest();
+    ForkTheme.useAbsorbLook();
   });
   tearDown(() {
     flatNotifier.value = false;
