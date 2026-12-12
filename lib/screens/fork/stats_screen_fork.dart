@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 
-import '../../widgets/fork/mini_player.dart' show ForkOverCard, forkCardRoom, forkSwitcherInset;
+import '../../widgets/fork/mini_player.dart' show ForkOverCard, forkCardRoom, forkSwitcherInset, forkTabsRoom;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +17,7 @@ import '../../providers/library_provider.dart';
 import '../../services/audio_player_service.dart';
 import '../../services/api_service.dart'; // Fork: BookOrbit cache invalidation.
 import '../../services/device_time_zone.dart';
+import '../../services/native_tab_bar.dart';
 import '../../services/scoped_prefs.dart';
 import '../../services/user_account_service.dart';
 import '../../utils/desktop_workspace.dart';
@@ -511,6 +512,8 @@ class ForkStatsScreenState extends State<StatsScreen>
       body: Stack(children: [
         if (!flatNotifier.value) Positioned.fill(child: forkGlowOr(context, const CoverGlow())), // Fork
         SafeArea(
+          // Under the floating tabs the stats scroll beneath them.
+          bottom: !NativeTabBar.overPage,
           child: _isLoading
               ? Center(
                   child: AdaptiveSpinner(
@@ -531,7 +534,7 @@ class ForkStatsScreenState extends State<StatsScreen>
                       child: _buildContent(cs, tt, l),
                     ),
                       if (_stats!['bookOrbit'] != null && forkStatsPane.value == ForkStatsPane.stats)
-                        Positioned(left: 0, right: 0, bottom: forkSwitcherInset, child: ForkOverCard(inset: forkSwitcherInset, child: _mediaPill(l))),
+                        Positioned(left: 0, right: 0, bottom: forkSwitcherInset + forkTabsRoom(context), child: ForkOverCard(inset: forkSwitcherInset, child: _mediaPill(l))),
                     ]),
         ),
       ]),
@@ -801,7 +804,7 @@ class ForkStatsScreenState extends State<StatsScreen>
           controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding,
-              (bo != null ? 32 + forkStatsMediaPillClearance : 32) + forkCardRoom(context)),
+              (bo != null ? 32 + forkStatsMediaPillClearance : 32) + forkCardRoom(context) + forkTabsRoom(context)),
           itemCount: children.length + _sessions.length + (_isLoadingMoreSessions ? 1 : 0),
           itemBuilder: (_, index) {
             if (index < children.length) return column(children[index]);

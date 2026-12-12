@@ -28,36 +28,41 @@ extension _ForkPlayerTab on _AppShellState {
   /// (`ForkBottomLayers`), the card over the bar.
   Widget _forkWithMiniPlayer(Widget nav) {
     if (!_forkPlayerTab) return nav;
-    return ForkBottomLayers(
-      // Expressive's floating pill shrinks in place instead of sliding away;
-      // the card still slides away, under it.
-      shown: _floatingNav ? kAlwaysCompleteAnimation : _navBarAnimController,
-      cardShown: _floatingNav ? _navBarAnimController : null,
-      // Settings and Customize home are no place for the player: it folds
-      // away there, as hidden, without counting as dismissed.
-      card: ListenableBuilder(
-        listenable: ForkHomeEdit.instance,
-        builder: (_, card) => ForkMiniPlayer(
-          key: _forkMiniPlayerKey,
-          away:
-              _currentIndex == 4 ||
-              (_currentIndex == 0 && ForkHomeEdit.instance.editing),
-          frontItem: _frontAbsorbingItem,
-          onOpen: () => unawaited(_forkOpenPlayer()),
-          onPlayPause: () => _runNavHoldAction('playPause'),
-          canOpen: () =>
-              !_expandedIsOpen &&
-              _navBarAnimController.value >= 0.99 &&
-              !PlayerSettings.einkMode,
-          onOpenAt: (at, velocity) {
-            _forkOpenAt = (at, velocity);
-            unawaited(_forkOpenPlayer());
-            _forkOpenAt = null;
-          },
+    return ForkPillWatch(
+      floating: _floatingNav,
+      // Shows the bar, and has it follow Home's or Library's scrolling again.
+      onGone: () => _syncNavBarListener(_currentIndex),
+      child: ForkBottomLayers(
+        // Expressive's floating pill shrinks in place instead of sliding away;
+        // the card still slides away, under it.
+        shown: _floatingNav ? kAlwaysCompleteAnimation : _navBarAnimController,
+        cardShown: _floatingNav ? _navBarAnimController : null,
+        // Settings and Customize home are no place for the player: it folds
+        // away there, as hidden, without counting as dismissed.
+        card: ListenableBuilder(
+          listenable: ForkHomeEdit.instance,
+          builder: (_, card) => ForkMiniPlayer(
+            key: _forkMiniPlayerKey,
+            away:
+                _currentIndex == 4 ||
+                (_currentIndex == 0 && ForkHomeEdit.instance.editing),
+            frontItem: _frontAbsorbingItem,
+            onOpen: () => unawaited(_forkOpenPlayer()),
+            onPlayPause: () => _runNavHoldAction('playPause'),
+            canOpen: () =>
+                !_expandedIsOpen &&
+                _navBarAnimController.value >= 0.99 &&
+                !PlayerSettings.einkMode,
+            onOpenAt: (at, velocity) {
+              _forkOpenAt = (at, velocity);
+              unawaited(_forkOpenPlayer());
+              _forkOpenAt = null;
+            },
+          ),
         ),
-      ),
 
-      nav: nav,
+        nav: nav,
+      ),
     );
   }
 
@@ -95,7 +100,10 @@ extension _ForkPlayerTab on _AppShellState {
               // Keyed by episode only: another book goes through the card's
               // own didUpdateWidget, keeping its settings and old cover until
               // the new one is ready; another episode needs a fresh card.
-              key: ValueKey<String?>((item['recentEpisode'] as Map<String, dynamic>?)?['id'] as String?),
+              key: ValueKey<String?>(
+                (item['recentEpisode'] as Map<String, dynamic>?)?['id']
+                    as String?,
+              ),
               item: item,
               player: _player,
               presentation: AbsorbingCardPresentation.fullScreen,

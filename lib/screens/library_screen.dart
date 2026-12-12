@@ -64,7 +64,7 @@ import 'fork/watchlist_library_refresh.dart'; // Fork
 import 'fork/deferred_load.dart'; // Fork
 import '../services/fork/single_book_series.dart'; // Fork
 import '../services/fork/cover_memory.dart' show coverGridScrollPhysics; // Fork
-import '../widgets/fork/mini_player.dart' show ForkStackOverCard, forkAboveCard, forkCardRoom; // Fork
+import '../widgets/fork/mini_player.dart' show ForkStackOverCard, forkAboveCard, forkCardRoom, forkTabsRoom; // Fork
 import '../services/fork/requests_library.dart'; // Fork
 import '../widgets/fork/scroll_haptics.dart' show forkLibraryScrollTick, ForkHaptics; // Fork
 import '../services/fork/library_book_count.dart'; // Fork
@@ -3877,7 +3877,7 @@ class LibraryScreenState extends State<LibraryScreen>
           );
         }
       },
-      child: ClipRRect(
+      child: _kForkLibraryLayout && NativeTabBar.floatingPill ? _forkManageLook(cs) : ClipRRect( // Fork: frosted
         borderRadius: BorderRadius.circular(24),
         child: BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),

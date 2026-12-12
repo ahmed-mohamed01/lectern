@@ -10,6 +10,7 @@ import '../utils/text_file_download.dart';
 import '../build_info.dart';
 import 'api_service.dart';
 import 'fork/lectern_ids.dart'; // Fork
+import 'fork/home_server.dart'; // Fork
 
 class LogService {
   static final LogService _instance = LogService._();
@@ -259,7 +260,7 @@ class LogService {
   /// Sanitize a single log message: mask URLs, sensitive query params, and
   /// bare key=value pairs that look like credentials.
   static String _sanitize(String message) {
-    var result = _sanitizeUrls(message);
+    var result = ForkHomeServer.hideIn(_sanitizeUrls(message)); // Fork
     // Mask standalone sensitive key=value pairs not inside URLs
     // (e.g. "token=abc123" in non-URL context)
     result = result.replaceAllMapped(

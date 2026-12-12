@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../widgets/fork/theme/format_chip.dart';
 
-import '../../widgets/fork/mini_player.dart' show ForkOverCard, forkCardRoom, forkSwitcherInset;
+import '../../widgets/fork/mini_player.dart' show ForkOverCard, forkCardRoom, forkSwitcherInset, forkTabsRoom;
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
@@ -523,14 +523,14 @@ class _ForkActivityViewState extends State<ForkActivityView> with WidgetsBinding
         ListView(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 32 + forkStatsMediaPillClearance + forkCardRoom(context)),
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 32 + forkStatsMediaPillClearance + forkCardRoom(context) + forkTabsRoom(context)),
           children: children,
         ),
         if (api != null)
           Positioned(
             left: 0,
             right: 0,
-            bottom: forkSwitcherInset,
+            bottom: forkSwitcherInset + forkTabsRoom(context),
             child: ForkOverCard(
               inset: forkSwitcherInset,
               child: ForkStatsMediaPill(

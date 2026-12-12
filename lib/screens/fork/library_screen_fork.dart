@@ -56,12 +56,13 @@ extension _ForkLibraryWatchlist on LibraryScreenState {
     final cs = Theme.of(context).colorScheme;
     return ForkFrostedPill(
       padding: const EdgeInsets.all(5),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: ForkSlidingSwitcher(
+        index: _podcastView,
         children: List.generate(labels.length, (i) {
           final active = _podcastView == i;
-          final ink = ForkSwitcherTab.inkOf(cs, active);
+          final ink = ForkSlidingSwitcher.inkOf(cs, active);
           return GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: () {
               ForkHaptics.tap();
               if (!active) {
@@ -72,8 +73,8 @@ extension _ForkLibraryWatchlist on LibraryScreenState {
                 _showSortFilterSheet(context, cs, Theme.of(context).textTheme);
               }
             },
-            child: ForkSwitcherTab(
-              active: active,
+            child: Padding(
+              padding: ForkSlidingSwitcher.tabPadding,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -100,22 +101,77 @@ extension _ForkLibraryWatchlist on LibraryScreenState {
     );
   }
 
+  /// One tab of the Library's rows round its [label]. Beside Expressive's
+  /// floating tab pill the row's sliding highlight marks the picked one;
+  /// otherwise it pops like upstream's pills when Material Expressive is on.
+  Widget _forkTabLook(ColorScheme cs, {required bool active, required Widget label}) =>
+      NativeTabBar.floatingPill
+          ? Padding(padding: ForkSlidingSwitcher.tabPadding, child: label)
+          : ExpressivePop(
+              active: active,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeInOut,
+                padding: EdgeInsets.symmetric(horizontal: active ? 14 : 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: active ? cs.primary.withValues(alpha: Tints.soft) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: label,
+              ),
+            );
+
+  /// The colour of a tab's label and icon in either look.
+  Color _forkTabInk(ColorScheme cs, bool active) => active && !NativeTabBar.floatingPill
+      ? cs.primary
+      : ForkSlidingSwitcher.inkOf(cs, active);
+
+  /// The podcast manage button in the glass of the Shows / Episodes pill it
+  /// sits beside, and as tall.
+  Widget _forkManageLook(ColorScheme cs) => ForkFrostedPill(
+    padding: const EdgeInsets.all(13),
+    child: Icon(Icons.settings_rounded, size: 18, color: cs.onSurfaceVariant),
+  );
+
   Widget _forkTabPillRow(ColorScheme cs, List<String> labels) {
     if (_forkRequestsOn) return _forkRequestPillRow(cs);
     final watchPills = WatchlistInfo.pills(context.read<LibraryProvider>().selectedLibraryId);
-    return FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(watchPills?.length ?? labels.length, (j) {
+    bool isActive(int j) {
+      final when = watchPills?[j].when;
+      return _currentTab == (watchPills?[j].tab ?? j) && (when == null || when == WatchlistReleaseFilter.when);
+    }
+    final tabs = List.generate(watchPills?.length ?? labels.length, (j) {
                     final i = watchPills?[j].tab ?? j;
                     final when = watchPills?[j].when;
-                    final active = _currentTab == i && (when == null || when == WatchlistReleaseFilter.when);
-                    // Beside Expressive's floating tab pill, upstream's pill look.
-                    final pill = NativeTabBar.floatingPill;
-                    final ink = pill ? cs.onSecondaryContainer : cs.primary;
-                    final barTheme = Theme.of(context).navigationBarTheme;
+                    final active = isActive(j);
+                    final ink = _forkTabInk(cs, active);
+                    final label = Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              watchPills?[j].label ?? labels[i],
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: active
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: ink,
+                              ),
+                            ),
+                            if (active && (watchPills == null || when != null)) ...[
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.sort_rounded,
+                                size: 14,
+                                color: ink,
+                              ),
+                            ],
+                          ],
+                        );
                     return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () {
                         ForkHaptics.tap();
                         if (active) {
@@ -129,95 +185,36 @@ extension _ForkLibraryWatchlist on LibraryScreenState {
                           // two ways.
                           final reload = when != null && when != WatchlistReleaseFilter.when;
                           if (when != null) WatchlistReleaseFilter.when = when;
-                          if (_currentTab != i) _tabController?.animateTo(i);
+                          // At once: the pages are an IndexedStack, so the
+                          // controller's own 300 ms would only hold them back.
+                          if (_currentTab != i) _tabController?.animateTo(i, duration: Duration.zero);
                           if (reload) _applyWatchlistSort();
                         }
                       },
-                      // Pops like upstream's pills when Material
-                      // Expressive is on; otherwise just the container.
-                      child: ExpressivePop(active: active, child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeInOut,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: active ? (pill ? 16 : 14) : 12,
-                          vertical: pill ? 9 : 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: !active
-                              ? Colors.transparent
-                              : (pill
-                                  ? (barTheme.indicatorColor ?? cs.secondaryContainer)
-                                  : cs.primary.withValues(alpha: Tints.soft)),
-                          borderRadius: BorderRadius.circular(pill ? 100 : 20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              watchPills?[j].label ?? labels[i],
-                              maxLines: 1,
-                              softWrap: false,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: active
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: active
-                                    ? ink
-                                    : cs.onSurfaceVariant,
-                              ),
-                            ),
-                            if (active && (watchPills == null || when != null)) ...[
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.sort_rounded,
-                                size: 14,
-                                color: ink,
-                              ),
-                            ],
-                          ],
-                        ),
-                      )),
+                      child: _forkTabLook(cs, active: active, label: label),
                     );
-                  }),
-                ),
+                  });
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: NativeTabBar.floatingPill
+          ? ForkSlidingSwitcher(
+              key: ValueKey(watchPills == null ? 'books' : 'watchlist'),
+              index: Iterable<int>.generate(tabs.length).firstWhere(isActive, orElse: () => -1),
+              children: tabs,
+            )
+          : Row(mainAxisSize: MainAxisSize.min, children: tabs),
     );
   }
 
   // The Requests pills, drawn as the library's are, with their totals.
   Widget _forkRequestPillRow(ColorScheme cs) {
     final req = ForkRequestsLibrary.instance;
-    final pill = NativeTabBar.floatingPill;
-    final ink = pill ? cs.onSecondaryContainer : cs.primary;
-    final barTheme = Theme.of(context).navigationBarTheme;
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    final tabs = [
           for (final p in req.pills)
-            Builder(builder: (context) {
+            Builder(key: ValueKey(p.tab), builder: (context) {
               final active = req.tab == p.tab;
-              return GestureDetector(
-                onTap: () {
-                  ForkHaptics.tap();
-                  req.selectTab(p.tab);
-                },
-                child: ExpressivePop(
-                  active: active,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeInOut,
-                    padding: EdgeInsets.symmetric(horizontal: active ? (pill ? 16 : 14) : 12, vertical: pill ? 9 : 8),
-                    decoration: BoxDecoration(
-                      color: !active
-                          ? Colors.transparent
-                          : (pill
-                              ? (barTheme.indicatorColor ?? cs.secondaryContainer)
-                              : cs.primary.withValues(alpha: Tints.soft)),
-                      borderRadius: BorderRadius.circular(pill ? 100 : 20),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+              final ink = _forkTabInk(cs, active);
+              final label = Row(mainAxisSize: MainAxisSize.min, children: [
                       Text(
                         p.label,
                         maxLines: 1,
@@ -225,7 +222,7 @@ extension _ForkLibraryWatchlist on LibraryScreenState {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                          color: active ? ink : cs.onSurfaceVariant,
+                          color: ink,
                         ),
                       ),
                       if (p.count != null) ...[
@@ -235,7 +232,7 @@ extension _ForkLibraryWatchlist on LibraryScreenState {
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
-                            color: (active ? ink : cs.onSurfaceVariant).withValues(alpha: 0.75),
+                            color: ink.withValues(alpha: 0.75),
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -245,13 +242,26 @@ extension _ForkLibraryWatchlist on LibraryScreenState {
                         const SizedBox(width: 4),
                         Icon(Icons.sort_rounded, size: 14, color: ink),
                       ],
-                    ]),
-                  ),
-                ),
+                    ]);
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  ForkHaptics.tap();
+                  req.selectTab(p.tab);
+                },
+                child: _forkTabLook(cs, active: active, label: label),
               );
             }),
-        ],
-      ),
+    ];
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: NativeTabBar.floatingPill
+          ? ForkSlidingSwitcher(
+              key: const ValueKey('requests'),
+              index: req.pills.indexWhere((p) => p.tab == req.tab),
+              children: tabs,
+            )
+          : Row(mainAxisSize: MainAxisSize.min, children: tabs),
     );
   }
 }
@@ -401,7 +411,7 @@ extension ForkRequestsInLibrary on LibraryScreenState {
             queryGen: req.queryGen,
             sheetGen: req.sheetGen,
             onTotals: (t) => req.setTotals(account, t),
-            bottomInset: desktop ? 0 : _kForkRequestsPillRoom + forkCardRoom(context),
+            bottomInset: desktop ? 0 : _kForkRequestsPillRoom + forkCardRoom(context) + forkTabsRoom(context),
             onAccess: (a) => req.setCanManage(account, a.canManage),
           ),
         ),
