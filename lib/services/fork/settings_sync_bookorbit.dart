@@ -443,8 +443,11 @@ class ForkBoSettingsSync {
     }
   }
 
-  static Future<List<ForkSettingsVersion>> versions() async {
+  /// The copies of [scope]'s account. Their ids mean nothing on another one,
+  /// so a sheet left open across a switch must not list that account's.
+  static Future<List<ForkSettingsVersion>> versions(String scope) async {
     final (api, account) = await _require();
+    if (account != scope) throw StateError(kForkBoSyncNotReady);
     final response = _note(
       await api.forkSettingsSyncVersions().timeout(const Duration(seconds: 8)),
       account,
@@ -453,6 +456,19 @@ class ForkBoSettingsSync {
       throw StateError('Settings copies HTTP ${response.statusCode}');
     }
     return ForkSettingsVersion.parseList(utf8.decode(response.bodyBytes));
+  }
+
+  /// Deletes an older copy of [scope]'s account, as [versions] listed it.
+  static Future<void> deleteVersion(String scope, int id) async {
+    final (api, account) = await _require();
+    if (account != scope) throw StateError(kForkBoSyncNotReady);
+    final response = _note(
+      await api.forkSettingsSyncDeleteVersion(id),
+      account,
+    );
+    if (response.statusCode != 204) {
+      throw StateError('Delete settings copy HTTP ${response.statusCode}');
+    }
   }
 
   static Future<ForkSettingsRestoreResult> restoreVersion(int id) async {
@@ -608,4 +624,3 @@ class ForkBoSettingsSync {
     );
   }
 }
-
