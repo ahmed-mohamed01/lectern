@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'narrated_books.dart';
 import 'scoped_prefs.dart';
 import '../widgets/card_button_config.dart';
+import 'fork/account_backend.dart'; // Fork
 import 'fork/library_flow.dart';
 import 'fork/server_cover_shapes.dart'; // Fork
 
@@ -459,7 +460,7 @@ class PlayerSettings {
       _set('castThroughPhone', value, notify: true);
 
   static Future<bool> getMaterialExpressive() =>
-      _get('materialExpressive', false);
+      _get('materialExpressive', forkOnBookOrbit()); // Fork: on by default on BookOrbit
   static Future<void> setMaterialExpressive(bool value) =>
       _set('materialExpressive', value, notify: true);
 
@@ -1267,7 +1268,7 @@ class PlayerSettings {
 
   /// Tapping a Continue Listening or Continue Reading card on Home opens its
   /// details instead of picking up where it left off.
-  static Future<bool> getHomeCardsOpenDetails() => _get('homeCardsOpenDetails', false);
+  static Future<bool> getHomeCardsOpenDetails() => _get('homeCardsOpenDetails', forkOnBookOrbit()); // Fork: on by default on BookOrbit
   static Future<void> setHomeCardsOpenDetails(bool value) => _set('homeCardsOpenDetails', value, notify: true);
 
   static Future<bool> getCollapseSeries() => _get('collapseSeries', false);

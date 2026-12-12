@@ -13,6 +13,7 @@ import '../../api_service.dart';
 import '../../player_settings.dart';
 import '../../scoped_prefs.dart';
 import '../../user_account_service.dart';
+import '../account_backend.dart';
 import 'bo_palette.dart';
 import 'bo_theme.dart';
 import '../corner_style.dart';
@@ -39,7 +40,7 @@ class ForkThemeState {
   /// [prefs]' own, which holds the stand-in BookOrbit sees. Null for none.
   final String? absorbBackground;
 
-  /// The Absorb theme, the one a new install starts on: upstream Absorb's own look (its App colour, glow and
+  /// The Absorb theme: upstream Absorb's own look (its App colour, glow and
   /// type), with the BookOrbit theme set aside. [prefs] still follows the
   /// account, so BookOrbit keeps its theme and picking any other theme here
   /// brings it back.
@@ -256,10 +257,26 @@ class ForkTheme {
   /// later instead of being replaced by the server's older theme.
   static Set<String> _unsent = {};
 
-  static final ValueNotifier<ForkThemeState> notifier = ValueNotifier(
-    // Absorb's own look until the user picks a BookOrbit theme.
-    const ForkThemeState(prefs: BoThemePrefs.defaults, absorbLook: true),
-  );
+  /// What a BookOrbit account wears until it picks a theme: the BookOrbit
+  /// style, on this device alone. Following the account's BookOrbit theme is
+  /// opt-in. An Audiobookshelf account starts on upstream's own look ([load]).
+  static ForkThemeState get initial {
+    final st = forkStyles.first;
+    return ForkThemeState(
+      prefs: st.template.applyTo(BoThemePrefs.defaults),
+      absorbBackground: st.absorbBackground,
+      type: st.type,
+      tint: st.tint,
+      followBookOrbit: false,
+    );
+  }
+
+  /// Whether the account has a theme of its own saved. [_absorbLookKey] says
+  /// so: the first change saves every part ([_wear]), and so did any pick
+  /// made while the Absorb look was the default.
+  static bool _chosen = false;
+
+  static final ValueNotifier<ForkThemeState> notifier = ValueNotifier(initial);
 
   static final ValueNotifier<ForkThemeSyncStatus> status = ValueNotifier(ForkThemeSyncStatus.offServer);
 
@@ -293,6 +310,28 @@ class ForkTheme {
     // Saves still queued for the last account land in its scope first.
     await pendingSaves;
     _unsent = {...await ScopedPrefs.getStringList(_unsentKey)};
+    // The mode is Absorb's own setting, read before this.
+    final mode = _modeId(await PlayerSettings.getThemeMode());
+    final follow = await ScopedPrefs.getBool(_followKey);
+    final absorbLook = await ScopedPrefs.getBool(_absorbLookKey);
+    _chosen = absorbLook != null;
+    if (!_chosen) {
+      // A change left from when following was the default would go over
+      // BookOrbit's theme once synced. One made while following by choice is
+      // still owed.
+      if (follow != true) {
+        if (_unsent.isNotEmpty) _save(_unsentKey, null);
+        _unsent = {};
+      }
+      saved.value = await _readSaved();
+      final fresh = initial;
+      notifier.value = fresh.copyWith(
+        prefs: fresh.prefs.copyWith(theme: mode),
+        followBookOrbit: follow,
+        absorbLook: await forkOnAudiobookshelf(),
+      );
+      return;
+    }
     final raw = await ScopedPrefs.getString(_prefsKey);
     Object? json;
     if (raw != null) {
@@ -300,8 +339,6 @@ class ForkTheme {
         json = jsonDecode(raw);
       } catch (_) {}
     }
-    // The mode is Absorb's own setting, read before this.
-    final mode = _modeId(await PlayerSettings.getThemeMode());
     final p = BoThemePrefs.fromJson(json).copyWith(theme: mode);
     final own = await ScopedPrefs.getString(_absorbBackgroundKey);
     final type = await ScopedPrefs.getString(_typeKey);
@@ -310,9 +347,10 @@ class ForkTheme {
     notifier.value = ForkThemeState(
       prefs: p,
       fromCover: await ScopedPrefs.getBool(_fromCoverKey) ?? false,
-      followBookOrbit: await ScopedPrefs.getBool(_followKey) ?? true,
+      // Themes picked while following was the default keep following.
+      followBookOrbit: follow ?? true,
       absorbBackground: absorbOnlyBackgrounds[own] == p.background ? own : null,
-      absorbLook: await ScopedPrefs.getBool(_absorbLookKey) ?? true,
+      absorbLook: absorbLook!,
       type: forkKnownType(type),
       tint: tint == null ? null : Color(tint),
     );
@@ -366,12 +404,16 @@ class ForkTheme {
     if (reveal && !fromServer) beforeChange?.call();
     if (!fromServer) _markUnsent(now.prefs, next.prefs);
     notifier.value = next;
-    if (next.prefs != now.prefs) _save(_prefsKey, jsonEncode(next.prefs.toJson()));
-    if (next.fromCover != now.fromCover) _save(_fromCoverKey, next.fromCover);
-    if (next.absorbBackground != now.absorbBackground) _save(_absorbBackgroundKey, next.absorbBackground);
-    if (next.absorbLook != now.absorbLook) _save(_absorbLookKey, next.absorbLook);
-    if (next.type != now.type) _save(_typeKey, next.type);
-    if (next.tint != now.tint) _save(_tintKey, next.tint?.toARGB32().toString());
+    // The first change saves every part, so none is left to [initial].
+    final all = !_chosen;
+    _chosen = true;
+    if (all || next.prefs != now.prefs) _save(_prefsKey, jsonEncode(next.prefs.toJson()));
+    if (all || next.fromCover != now.fromCover) _save(_fromCoverKey, next.fromCover);
+    if (all || next.absorbBackground != now.absorbBackground) _save(_absorbBackgroundKey, next.absorbBackground);
+    if (all || next.absorbLook != now.absorbLook) _save(_absorbLookKey, next.absorbLook);
+    if (all || next.type != now.type) _save(_typeKey, next.type);
+    if (all || next.tint != now.tint) _save(_tintKey, next.tint?.toARGB32().toString());
+    if (all) _save(_followKey, next.followBookOrbit);
     _applyMode(next.prefs.theme);
     if (!fromServer && next.prefs != now.prefs) ForkThemeSync.schedulePush();
   }
@@ -579,6 +621,7 @@ class ForkTheme {
     ForkThemeSync._busy = false;
     ForkThemeSync._lastFresh = null;
     _unsent = {};
+    _chosen = false;
     _saving = Future.value();
     _palettes.clear();
     _upstream = null;
@@ -586,7 +629,7 @@ class ForkTheme {
     ForkCorners.style.value = forkCornerStyleDefault;
     saved.value = const [];
     status.value = ForkThemeSyncStatus.offServer;
-    notifier.value = const ForkThemeState(prefs: BoThemePrefs.defaults, absorbLook: true);
+    notifier.value = initial;
   }
 
   /// The light and dark schemes main.dart builds its themes on.
