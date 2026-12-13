@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../main.dart' show applyAppearanceFromPrefs;
 import '../../services/fork/fork_settings.dart';
 import '../../services/fork/settings_sync_bookorbit.dart';
+import '../../widgets/fork/logging_prompt.dart';
 
 // Fork-owned: called from AuthProvider._onAccountActivated, which every
 // sign-in path runs. See FORK_NOTES.md.
@@ -26,4 +29,6 @@ Future<void> forkApplyAccountLook() async {
   } catch (e) {
     debugPrint('[Auth] Appearance not applied after sign-in: $e');
   }
+  // Waits for Home, then asks once per device.
+  unawaited(forkAskLoggingOnce());
 }

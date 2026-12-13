@@ -142,6 +142,10 @@ class ForkBoSettingsSync {
   })
   askRestore = forkAskRestoreSettings;
 
+  /// True while a restore or backup question waits to show or is on screen,
+  /// so the sign-in logging question waits its turn.
+  static bool asking = false;
+
   /// Asks a new sign-in with nothing stored whether to start backing up.
   @visibleForTesting
   static Future<bool?> Function({required Future<bool> Function() wanted})
@@ -252,7 +256,13 @@ class ForkBoSettingsSync {
       if (!await undecided()) return;
       if (stored.statusCode == 404) {
         if (await ScopedPrefs.getBool(_newHereKey) == true) {
-          final backUp = await askBackUp(wanted: undecided);
+          asking = true;
+          final bool? backUp;
+          try {
+            backUp = await askBackUp(wanted: undecided);
+          } finally {
+            asking = false;
+          }
           if (backUp == null || !await undecided()) return;
           if (!backUp) {
             await sync.setEnabled(false);
@@ -265,11 +275,17 @@ class ForkBoSettingsSync {
         if (stored.statusCode != 200) return;
         if (await ScopedPrefs.getBool(_newHereKey) != true) return;
         final body = utf8.decode(stored.bodyBytes);
-        final restore = await askRestore(
-          device: ForkSettingsDevice.nameFromPayload(body),
-          savedAt: forkSettingsSavedAt(body),
-          wanted: undecided,
-        );
+        asking = true;
+        final bool? restore;
+        try {
+          restore = await askRestore(
+            device: ForkSettingsDevice.nameFromPayload(body),
+            savedAt: forkSettingsSavedAt(body),
+            wanted: undecided,
+          );
+        } finally {
+          asking = false;
+        }
         if (restore == null || !await undecided()) return;
         if (!restore) {
           await sync.setEnabled(false);

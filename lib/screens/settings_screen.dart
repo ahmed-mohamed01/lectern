@@ -90,6 +90,7 @@ import '../services/fork/fork_links.dart'; // Fork
 import '../services/fork/phone_notifications.dart' show forkNoteNotificationStart; // Fork
 import '../services/fork/rmab_hidden.dart'; // Fork
 import '../services/fork/settings_sync_bookorbit.dart' show forkSettingsImported; // Fork
+import '../widgets/fork/logging_prompt.dart' show kForkLogsInAdvanced, forkMoveLogEntries; // Fork
 
 class _SettingsSectionDestination {
   final String id;
@@ -2609,7 +2610,7 @@ class SettingsScreenState extends State<SettingsScreen> {
             SliverToBoxAdapter(
               child: SettingsSearchResults(
                 results: filterSettingEntries(
-                    settingsSearchEntries(context), _settingsQuery),
+                    forkMoveLogEntries(settingsSearchEntries(context), context), _settingsQuery), // Fork
                 onOpen: _openSearchResult,
               ),
             ),
@@ -2645,6 +2646,7 @@ class SettingsScreenState extends State<SettingsScreen> {
       'Downloads & Storage' => (l.sectionDownloadsAndStorage, _downloadsGroups),
       'Library' => (l.sectionLibrary, _libraryGroups),
       'Permissions' => (l.sectionPermissions, _permissionsGroups),
+      'Issues & Support' when kForkLogsInAdvanced => (l.sectionIssuesAndSupport, (c) => _issuesGroups(c)..removeLast()), // Fork
       'Issues & Support' => (l.sectionIssuesAndSupport, _issuesGroups),
       'Advanced' => (l.sectionAdvanced, _advancedGroups),
       _ => null,
@@ -5172,6 +5174,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           ],
         ],
       ),
+      if (kForkLogsInAdvanced) _issuesGroups(context).last, // Fork
     ];
   }
 

@@ -45,7 +45,7 @@ Future<bool?> forkAskRestoreSettings({
   String? device,
   DateTime? savedAt,
   required Future<bool> Function() wanted,
-}) => _askOnCalmHome(
+}) => forkAskOnCalmHome(
   wanted,
   (_) => ForkRestoreSettingsDialog(device: device, savedAt: savedAt),
 );
@@ -55,17 +55,22 @@ Future<bool?> forkAskRestoreSettings({
 /// the question no longer applies.
 Future<bool?> forkAskBackUpSettings({
   required Future<bool> Function() wanted,
-}) => _askOnCalmHome(wanted, (_) => const ForkBackUpSettingsDialog());
+}) => forkAskOnCalmHome(wanted, (_) => const ForkBackUpSettingsDialog());
 
-Future<bool?> _askOnCalmHome(
+/// Shows [dialog] once Home has been on top, with nothing over it, for
+/// [calmPolls] polls in a row, and [busy] (when given) is false. Null when
+/// [wanted] turns false first.
+Future<bool?> forkAskOnCalmHome(
   Future<bool> Function() wanted,
-  WidgetBuilder dialog,
-) async {
+  WidgetBuilder dialog, {
+  int calmPolls = _calmPolls,
+  bool Function()? busy,
+}) async {
   var calm = 0;
-  while (calm < _calmPolls) {
+  while (calm < calmPolls) {
     await Future<void>.delayed(_poll);
     if (!await wanted()) return null;
-    calm = _homeOnTop() ? calm + 1 : 0;
+    calm = _homeOnTop() && !(busy?.call() ?? false) ? calm + 1 : 0;
   }
   final context = rootNavigatorKey.currentContext;
   if (context == null || !context.mounted) return null;

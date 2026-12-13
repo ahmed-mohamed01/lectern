@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../build_info.dart';
 import '../l10n/app_localizations.dart';
 import '../services/player_settings.dart';
+import 'fork/logging_prompt.dart' show kForkAskLogging; // Fork
 
 /// Beta builds start with logging on, so testers have logs ready to send when
 /// something goes wrong, and say so once after the update.
@@ -16,6 +17,7 @@ class BetaLoggingNotice {
   /// over a switch someone already flipped, so turning logging off sticks
   /// through later betas.
   static Future<void> applyDefault(String version) async {
+    if (kForkAskLogging) return; // Fork: Lectern asks at sign-in instead
     if (kIsWeb || betaNumberFor(version) == null) return;
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_appliedKey) == true) return;
