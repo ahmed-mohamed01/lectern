@@ -1171,7 +1171,7 @@ extension _ForkBookOrbitWatchlist on BookOrbitApiService {
       if (e.status == 403) return 'You cannot request books on this server';
       return e.serverMessage ?? 'BookOrbit said no (${e.status})';
     }
-    return 'Could not reach BookOrbit';
+    return forkWatchlistUnreachable;
   }
 
   String _watchWorkPath(String workId) => '/monitored/works/${Uri.encodeComponent(workId)}';
@@ -1183,6 +1183,9 @@ extension ForkLibraryDestination on ApiService {
       this is BookOrbitApiService &&
       (_readOnlyLibraries?.contains(id) ?? false);
 }
+
+/// The reason given when the server did not answer, worth another try.
+const forkWatchlistUnreachable = 'Could not reach BookOrbit';
 
 /// What the book sheet and Settings call for watchlist items.
 extension BookOrbitWatchlistActions on BookOrbitApiService {

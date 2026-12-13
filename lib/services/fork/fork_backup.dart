@@ -64,6 +64,16 @@ const _scopedKeys = <String, _Kind>{
   'forkUnattendedNightOnly': _Kind.boolean,
   'forkUnattendedNightStart': _Kind.integer,
   'forkUnattendedNightEnd': _Kind.integer,
+  // Which BookOrbit notifications the phone shows.
+  'fork_notify_releases': _Kind.boolean,
+  'fork_notify_ready': _Kind.boolean,
+  'fork_notify_attention': _Kind.boolean,
+  'fork_notify_requests': _Kind.boolean,
+  'fork_notify_guides': _Kind.boolean,
+  'fork_notify_readAlongs': _Kind.boolean,
+  'fork_notify_achievements': _Kind.boolean,
+  'fork_notify_imports': _Kind.boolean,
+  'fork_notify_server': _Kind.boolean,
   // Theme: choices and saved themes.
   'forkThemePrefs': _Kind.text,
   'forkThemeFromCover': _Kind.boolean,

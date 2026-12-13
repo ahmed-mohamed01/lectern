@@ -38,6 +38,7 @@ import '../services/fork/library_flow.dart'; // Fork
 import '../services/fork/theme/theme_store.dart'; // Fork
 import '../services/fork/settings_sync_bookorbit.dart'; // Fork
 import '../services/fork/offline_cover_frames.dart'; // Fork
+import '../services/fork/phone_notifications.dart'; // Fork
 
 part '_lp_state.dart';
 part '_lp_core.dart';
@@ -140,6 +141,7 @@ class LibraryProvider extends ChangeNotifier
     _auth = auth;
     ForkThemeSync.attach(auth.isAuthenticated ? auth.apiService : null); // Fork
     ForkBoSettingsSync.attach(auth.isAuthenticated ? auth.apiService : null); // Fork
+    forkNotificationsSignedIn(auth.isAuthenticated); // Fork
 
     if (auth.isAuthenticated) {
       ForkLibraryFlow.unifiedAbsorbing = auth.apiService?.isBookOrbit == true;
@@ -216,6 +218,7 @@ class LibraryProvider extends ChangeNotifier
         _stopHealthCheckTimer();
         _isLoading = true;
         _forkReadShelvesEarly(); // Fork: the saved shelves, read while the account loads
+        if (!AppPlatform.lacksPhonePlugins && !AppPlatform.isTv) unawaited(waitForActiveAccountReady().then((_) => forkNoteNotificationStart(_api)).then((_) => EpisodeNotificationService.syncRegistration())); // Fork: this account's check
         // Signing back in after a lapsed session hands the still-playing
         // book its new connection.
         final freshApi = auth.apiService;

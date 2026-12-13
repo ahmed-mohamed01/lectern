@@ -262,6 +262,7 @@
             android:exported="true"
             android:grantUriPermissions="true" />
 
+        <receiver android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" android:exported="false" /> <!-- Fork: notification buttons -->
         <!--Forground notification for better download-->
         <service
             android:name="com.dexterous.flutterlocalnotifications.ForegroundService"

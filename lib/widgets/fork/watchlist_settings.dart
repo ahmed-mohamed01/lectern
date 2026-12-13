@@ -45,7 +45,7 @@ class _WatchlistSettingsTileState extends State<WatchlistSettingsTile> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('What "Request missing" asks BookOrbit for.',
+              child: Text('What "Request missing" and new release notifications ask BookOrbit for.',
                   style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
             ),
             for (final f in _formats)

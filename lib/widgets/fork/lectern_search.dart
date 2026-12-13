@@ -10,6 +10,7 @@ import '../../services/fork/fork_settings.dart';
 import '../../services/fork/haptics.dart';
 import '../../utils/app_platform.dart';
 import 'fork_settings_screen.dart';
+import 'notification_settings_screen.dart' show forkNotificationsTitle;
 
 /// The Lectern rows (title, words it also answers to), gated as
 /// [ForkSettingsScreen] shows them: a hidden row would open the page with
@@ -17,6 +18,7 @@ import 'fork_settings_screen.dart';
 List<(String, List<String>)> forkLecternSearchRows({
   required bool bookOrbit,
   required bool phone,
+  required bool android,
   required bool web,
   required bool nightOnly,
   required bool haptics,
@@ -36,6 +38,8 @@ List<(String, List<String>)> forkLecternSearchRows({
     ('Tick while scrolling', const ['haptics', 'home shelf']),
     ('Bump at the end of a list', const ['haptics']),
   ],
+  if (bookOrbit && android)
+    (forkNotificationsTitle, const ['new releases', 'new books', 'alerts']),
   if (bookOrbit) ('Watchlist', const ['requests', 'new releases']),
   if (!web) ('Text to speech', const ['read ebooks aloud', 'tts']),
 ];
@@ -48,6 +52,7 @@ List<SettingSearchEntry> forkLecternSearchEntries(BuildContext context) => [
   for (final (title, extras) in forkLecternSearchRows(
     bookOrbit: context.read<AuthProvider>().isBookOrbit,
     phone: !AppPlatform.lacksPhonePlugins,
+    android: AppPlatform.isAndroid && !AppPlatform.isTv,
     web: AppPlatform.isWeb,
     nightOnly: ForkSettings.unattendedNightOnly,
     haptics: ForkHaptics.enabled,

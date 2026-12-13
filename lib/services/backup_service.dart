@@ -6,6 +6,7 @@ import '../widgets/nav_hold_options.dart'
     show navHoldTabs, navHoldPrefKey, navHoldMenuPrefKey;
 import 'audio_player_service.dart';
 import 'fork/fork_backup.dart'; // Fork
+import 'fork/notification_interval.dart'; // Fork
 import 'fork/reader_font_service.dart'; // Fork
 import 'scoped_prefs.dart';
 import 'sleep_timer_service.dart';
@@ -68,7 +69,7 @@ class BackupService {
       'podcastTabEnabled': await PlayerSettings.getPodcastTabEnabled(),
       'statsTabShown': await PlayerSettings.getStatsTabShown(),
       'podcastTabLibraryId': await PlayerSettings.getPodcastTabLibraryId(),
-      'episodeNotifIntervalMinutes': await PlayerSettings.getEpisodeNotifIntervalMinutes(),
+      'episodeNotifIntervalMinutes': await forkNotifIntervalToKeep(await PlayerSettings.getEpisodeNotifIntervalMinutes()), // Fork
       'maxConcurrentDownloads': await PlayerSettings.getMaxConcurrentDownloads(),
       'colorSource': await PlayerSettings.getColorSource(),
       'flatBackground': await PlayerSettings.getFlatBackground(),

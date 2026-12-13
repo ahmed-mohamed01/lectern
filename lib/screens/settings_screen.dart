@@ -86,6 +86,7 @@ import '../widgets/fork/sheet_opening.dart' show ForkSheetOpeningTile; // Fork
 import '../widgets/fork/fork_settings_screen.dart'; // Fork
 import '../services/fork/library_flow.dart'; // Fork
 import '../services/fork/fork_links.dart'; // Fork
+import '../services/fork/phone_notifications.dart' show forkNoteNotificationStart; // Fork
 import '../services/fork/rmab_hidden.dart'; // Fork
 import '../services/fork/settings_sync_bookorbit.dart' show forkSettingsImported; // Fork
 
@@ -1237,6 +1238,7 @@ class SettingsScreenState extends State<SettingsScreen> {
     if (picked == null || picked == _episodeNotifMinutes) return;
     setState(() => _episodeNotifMinutes = picked);
     await PlayerSettings.setEpisodeNotifIntervalMinutes(picked);
+    if (mounted) unawaited(forkNoteNotificationStart(context.read<AuthProvider>().apiService)); // Fork: nothing missed while off comes back
     await EpisodeNotificationService.syncRegistration();
     // Make sure notifications are allowed when turning the feature on.
     if (picked > 0) {

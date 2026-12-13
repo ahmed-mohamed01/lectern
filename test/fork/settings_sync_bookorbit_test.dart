@@ -255,6 +255,11 @@ void main() {
         isTrue,
       );
     });
+    test('the notification check stays with the phone on BookOrbit', () {
+      const key = 'episodeNotifIntervalMinutes';
+      expect(ForkBoSettingsSync.staysLocalFor(key, active: true), isTrue);
+      expect(ForkBoSettingsSync.staysLocalFor(key, active: false), isFalse);
+    });
     test('WebDAV keeps carrying it, and other settings travel', () {
       expect(
         ForkBoSettingsSync.staysLocalFor('themeMode', active: false),

@@ -12,12 +12,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 List<String> _titles({
   bool bookOrbit = false,
   bool phone = true,
+  bool android = true,
   bool web = false,
   bool nightOnly = true,
   bool haptics = true,
 }) => forkLecternSearchRows(
   bookOrbit: bookOrbit,
   phone: phone,
+  android: android,
   web: web,
   nightOnly: nightOnly,
   haptics: haptics,
@@ -35,6 +37,12 @@ void main() {
 
     final orbit = _titles(bookOrbit: true);
     expect(orbit, contains('Watchlist'));
+    expect(orbit, contains('Notifications'));
+    expect(abs, isNot(contains('Notifications')));
+    expect(
+      _titles(bookOrbit: true, android: false),
+      isNot(contains('Notifications')),
+    );
     expect(orbit, contains('Cache Library for offline viewing'));
     expect(
       _titles(bookOrbit: true, phone: false),
@@ -50,6 +58,7 @@ void main() {
     final entries = forkLecternSearchRows(
       bookOrbit: true,
       phone: true,
+      android: true,
       web: false,
       nightOnly: true,
       haptics: true,

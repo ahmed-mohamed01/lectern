@@ -13,6 +13,9 @@ import '../main.dart' show rootNavigatorKey;
 import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
 import '../widgets/fork/notifications_sheet.dart'; // Fork: was server_notifications_screen.dart
+import '../widgets/fork/notification_tap.dart'; // Fork
+import 'fork/phone_notifications.dart'; // Fork
+import 'fork/notification_interval.dart'; // Fork
 import '../screens/upcoming_releases_screen.dart';
 import '../widgets/episode_list_sheet.dart';
 import 'api_service.dart';
@@ -23,6 +26,7 @@ import 'player_settings.dart';
 import 'scoped_prefs.dart';
 import 'user_account_service.dart';
 import 'package:provider/provider.dart';
+part 'fork/phone_notification_check.dart'; // Fork
 
 /// Background new-episode notifications. On Android a WorkManager periodic job
 /// polls the subscribed shows and notifies about episodes it hasn't notified
@@ -156,6 +160,7 @@ class EpisodeNotificationService {
         ),
       ),
       onDidReceiveNotificationResponse: (resp) => _handleTap(resp.payload),
+      onDidReceiveBackgroundNotificationResponse: Platform.isAndroid ? forkNotificationAction : null, // Fork
     );
     final launch = await plugin.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp == true) {
@@ -196,6 +201,7 @@ class EpisodeNotificationService {
 
   /// Open the show's episode list once the app (navigator + session) is up.
   static Future<void> _handleTap(String? payload) async {
+    if (forkHandleNotificationTap(payload)) return; // Fork: opens what it is about
     if (payload == 'bonotif') {
       // A BookOrbit notification: open the server's notification list.
       for (var i = 0; i < 60; i++) {
@@ -257,6 +263,7 @@ class EpisodeNotificationService {
 @pragma('vm:entry-point')
 void episodeNotifDispatcher() {
   Workmanager().executeTask((task, inputData) async {
+    if (task == _forkRequestTask) return _forkRunRequest(inputData); // Fork
     try {
       await _checkAndNotify();
     } catch (e) {
@@ -285,7 +292,7 @@ Future<void> _checkAndNotify({bool inApp = false}) async {
   if (api == null) return;
 
   final plugin = FlutterLocalNotificationsPlugin();
-  if (api.isBookOrbit) await _checkServerNotifications(api, plugin);
+  if (api.isBookOrbit && !await _forkCheckServerNotifications(api, plugin)) return; // Fork: was _checkServerNotifications
   if (subscribed.isEmpty) return;
 
   const channel = AndroidNotificationChannel(
@@ -390,6 +397,7 @@ Future<void> _checkAndNotify({bool inApp = false}) async {
 /// the last check: book requests, finished imports and the like. The first
 /// check only notes the time, so an old backlog never floods the phone, and
 /// anything already read on the server stays quiet.
+// ignore: unused_element
 Future<void> _checkServerNotifications(ApiService api, FlutterLocalNotificationsPlugin plugin) async {
   const key = 'bookorbit_notified_through';
   try {

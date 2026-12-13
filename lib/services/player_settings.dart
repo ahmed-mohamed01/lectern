@@ -8,6 +8,7 @@ import 'scoped_prefs.dart';
 import '../widgets/card_button_config.dart';
 import 'fork/library_flow.dart';
 import 'fork/server_cover_shapes.dart'; // Fork
+import 'fork/notification_interval.dart'; // Fork
 
 typedef QueueModeSnapshot = ({
   String bookMode,
@@ -465,8 +466,8 @@ class PlayerSettings {
 
   // Background new-episode notification checks, in minutes (0 = off).
   // WorkManager's floor for periodic jobs is 15 minutes.
-  static Future<int> getEpisodeNotifIntervalMinutes() =>
-      _get('episodeNotifIntervalMinutes', 0);
+  static Future<int> getEpisodeNotifIntervalMinutes() async => // Fork: async
+      _get('episodeNotifIntervalMinutes', await forkNotifDefaultMinutes()); // Fork: on for BookOrbit
   static Future<void> setEpisodeNotifIntervalMinutes(int value) =>
       _set('episodeNotifIntervalMinutes', value, notify: true);
 

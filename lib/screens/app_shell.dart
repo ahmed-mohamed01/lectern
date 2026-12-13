@@ -121,6 +121,7 @@ class AppShell extends StatefulWidget {
 
   /// Fork: the account sheet, for Home's corner menu.
   static void forkOpenAccountMenu() => _AppShellState._instance?._forkOpenAccountMenu();
+  static bool get forkIsUp => _AppShellState._instance != null; // Fork
 
   /// Track when expanded card is opened/closed externally (e.g. chevron tap).
   static void setExpandedOpen(bool open) {

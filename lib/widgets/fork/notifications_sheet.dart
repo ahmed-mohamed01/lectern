@@ -16,12 +16,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_localizations.dart';
 import '../../main.dart' show rootNavigatorKey;
 import '../../providers/auth_provider.dart';
-import '../../screens/app_shell.dart' show forkOpenWatchlistReleases;
+import '../../screens/app_shell.dart' show forkHasBookDock, forkOpenBookDock, forkOpenWatchlistReleases;
 import '../../screens/book_requests_screen.dart';
 import '../../screens/fork/awards_view.dart';
-import '../../screens/server_notifications_screen.dart' show NotificationSettingsSheet, notificationCategoryIcon, notificationTimeAgo;
+import '../../screens/server_notifications_screen.dart' show NotificationSettingsSheet, notificationTimeAgo;
 import '../../services/api_service.dart';
 import '../../services/bookorbit_notification_socket.dart';
+import '../../services/fork/phone_notifications.dart';
 import '../../services/server_notifications.dart';
 import '../book_detail_sheet.dart' show showBookDetailSheet;
 import '../overlay_toast.dart';
@@ -104,6 +105,7 @@ class ForkNotifications {
     _total = page.total;
     _failedFor = null;
     changed.value++;
+    unawaited(forkTidyShade(_items!, _total));
   }
 
   static void _keep(ApiService api, List<ServerNotification> items, int total) {
@@ -113,6 +115,42 @@ class ForkNotifications {
     _items = items;
     _total = total;
     changed.value++;
+    unawaited(forkTidyShade(items, total));
+  }
+
+  /// Opens what [n] is about and marks it read, for a tap on its phone
+  /// notification. False when it leads nowhere in the app.
+  static bool follow(BuildContext app, ApiService api, ServerNotification n) {
+    if (!_go(app, api, n)) return false;
+    final items = itemsFor(api);
+    if (items != null)
+      _keep(api, [
+        for (final i in items) i.id == n.id ? i.copyWith(read: true) : i,
+      ], _total);
+    unawaited(api.markNotificationRead(n.id));
+    return true;
+  }
+
+  static bool _go(BuildContext app, ApiService api, ServerNotification n) {
+    if (forkIsReleaseNotification(n)) {
+      forkOpenWatchlistReleases(app);
+      return true;
+    }
+    if (forkIsDockNotification(n)) return forkOpenBookDock(app);
+    final link = forkNotificationLink(n);
+    switch (link?.kind) {
+      case null:
+        return false;
+      case NotificationLinkKind.book:
+        showBookDetailSheet(app, link!.bookId!);
+      case NotificationLinkKind.requests:
+        BookRequestsScreen.open(app, openList: true);
+      case NotificationLinkKind.achievements:
+        forkOpenAwards(app);
+      case NotificationLinkKind.importedGuides:
+        unawaited(openImportedGuides(app, api));
+    }
+    return true;
   }
 
   /// Opens the notifications sheet for the signed-in account.
@@ -212,7 +250,7 @@ class _SheetState extends State<_Sheet> {
 
   // A link opens its book, requests or Awards from the app's own navigator,
   // which outlives this sheet; one with nowhere to go is just marked read.
-  Future<void> _open(ServerNotification n) async {
+  void _open(ServerNotification n) {
     if (!n.read) {
       _set([for (final i in _items ?? const <ServerNotification>[]) i.id == n.id ? i.copyWith(read: true) : i]);
       unawaited(widget.api.markNotificationRead(n.id).then((ok) {
@@ -221,31 +259,13 @@ class _SheetState extends State<_Sheet> {
         _failed();
       }));
     }
-    // One with no link but a book in its details (Book auto-finalized,
-    // Read-aloud ready, a file renamed) opens that book.
-    final bookId = n.meta['bookId'];
-    final link = n.link ??
-        (bookId is num || (bookId is String && bookId.isNotEmpty)
-            ? NotificationLink(NotificationLinkKind.book, '$bookId')
-            : null);
-    // A watched author's new release goes to the Watchlist's Recent
-    // releases; its link names a BookOrbit web page Absorb doesn't have.
-    final release = n.type == 'monitored_release_available';
-    if (link == null && !release) return;
+    final leads = forkIsDockNotification(n)
+        ? forkHasBookDock(context)
+        : forkIsReleaseNotification(n) || forkNotificationLink(n) != null;
+    if (!leads) return;
     Navigator.pop(context);
     final app = rootNavigatorKey.currentContext;
-    if (app == null || !app.mounted) return;
-    if (release) return forkOpenWatchlistReleases(app);
-    switch (link!.kind) {
-      case NotificationLinkKind.book:
-        showBookDetailSheet(app, link.bookId!);
-      case NotificationLinkKind.requests:
-        BookRequestsScreen.open(app, openList: true);
-      case NotificationLinkKind.achievements:
-        forkOpenAwards(app);
-      case NotificationLinkKind.importedGuides:
-        await ForkNotifications.openImportedGuides(app, widget.api);
-    }
+    if (app != null && app.mounted) ForkNotifications._go(app, widget.api, n);
   }
 
   Future<void> _dismiss(ServerNotification n) async {
@@ -391,7 +411,7 @@ class _Row extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(notificationCategoryIcon(n.category), size: 20, color: n.read ? cs.onSurfaceVariant : color),
+            Icon(forkNotificationIconData(n), size: 20, color: n.read ? cs.onSurfaceVariant : color),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

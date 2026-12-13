@@ -21,6 +21,9 @@ ALLOWED = {
     LECTERN,
     'lib/widgets/fork/watchlist_settings.dart',
     'lib/widgets/fork/tts_settings_screen.dart',
+    'lib/widgets/fork/notification_settings_screen.dart',
+    # The row widget itself, not a setting.
+    'lib/widgets/fork/choice_tile.dart',
     'lib/widgets/fork/tts_voice_sheet.dart',
 }
 
@@ -28,7 +31,7 @@ SETTINGS_STORE = 'lib/services/fork/fork_settings.dart'
 
 ROW = re.compile(
     r'\b(SettingsSwitchTile|SettingsTile|SettingsGroup|SettingsSectionTile|'
-    r'SwitchListTile|CheckboxListTile|RadioListTile)(\.adaptive)?\s*\('
+    r'ForkChoiceTile|SwitchListTile|CheckboxListTile|RadioListTile)(\.adaptive)?\s*\('
 )
 SETTER = re.compile(r'static\s+Future<void>\s+set[A-Z]\w*\s*\(')
 TRAILER = re.compile(r'^Settings-Placement:\s*\S', re.M)

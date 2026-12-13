@@ -18,6 +18,8 @@ import '../../services/fork/unattended_policy.dart';
 import '../../utils/app_platform.dart';
 import '../settings_search.dart';
 import '../settings_tiles.dart';
+import 'choice_tile.dart';
+import 'notification_settings_screen.dart';
 import 'tts_settings_screen.dart';
 import 'watchlist_settings.dart';
 
@@ -43,7 +45,7 @@ class ForkLecternSectionTile extends StatelessWidget {
         child: SettingsSectionTile(
           icon: Icons.import_contacts_rounded,
           title: forkLecternTitle,
-          summary: 'Covers, offline, away checks, haptics, read aloud',
+          summary: 'Covers, offline, notifications, haptics, read aloud',
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const ForkSettingsScreen()),
           ),
@@ -158,6 +160,8 @@ class _ForkSettingsScreenState extends State<ForkSettingsScreen> {
           SettingsGroup(
             label: 'Features',
             children: [
+              if (isBookOrbit && AppPlatform.isAndroid && !AppPlatform.isTv)
+                const ForkNotificationSettingsTile(),
               if (isBookOrbit) const WatchlistSettingsTile(),
               const ForkTtsSettingsTile(),
             ],
@@ -285,26 +289,20 @@ class _ForkSettingsScreenState extends State<ForkSettingsScreen> {
               value: ForkSettings.unattendedEndGuard,
               save: ForkSettings.setUnattendedEndGuard,
             ),
-            SettingsTile(
+            ForkChoiceTile<int>(
               title: 'Away after',
-              trailing: DropdownButton<int>(
-                value:
-                    forkUnattendedMinuteChoices.contains(
-                      ForkSettings.unattendedMinutes,
-                    )
-                    ? ForkSettings.unattendedMinutes
-                    : forkUnattendedDefaultMinutes,
-                underline: const SizedBox.shrink(),
-                items: [
-                  for (final m in forkUnattendedMinuteChoices)
-                    DropdownMenuItem(value: m, child: Text('$m min')),
-                ],
-                onChanged: (m) async {
-                  if (m == null) return;
-                  await ForkSettings.setUnattendedMinutes(m);
-                  if (mounted) setState(() {});
-                },
-              ),
+              value:
+                  forkUnattendedMinuteChoices.contains(
+                    ForkSettings.unattendedMinutes,
+                  )
+                  ? ForkSettings.unattendedMinutes
+                  : forkUnattendedDefaultMinutes,
+              choices: forkUnattendedMinuteChoices,
+              label: (m) => '$m min',
+              onChanged: (m) async {
+                await ForkSettings.setUnattendedMinutes(m);
+                if (mounted) setState(() {});
+              },
             ),
             _switch(
               title: 'Only at night',

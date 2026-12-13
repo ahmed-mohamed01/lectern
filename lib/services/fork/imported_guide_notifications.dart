@@ -1,6 +1,15 @@
 part of '../server_notifications.dart';
 
 const _forkImportedGuideMeta = {
+  // Types upstream's table lacks, so their category, and with it their icon
+  // and whether they count as a problem, is BookOrbit's.
+  'monitored_release_available': ('monitored', NotificationSeverity.success),
+  'web_serial_completed': ('webSerials', NotificationSeverity.success),
+  'web_serial_completed_with_gaps': (
+    'webSerials',
+    NotificationSeverity.warning,
+  ),
+  'web_serial_failed': ('webSerials', NotificationSeverity.error),
   'story_guides_imported': ('storyGuides', NotificationSeverity.success),
   'story_guides_imported_needs_review': (
     'storyGuides',

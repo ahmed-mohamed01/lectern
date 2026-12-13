@@ -39,6 +39,24 @@ void forkOpenWatchlistReleases(BuildContext context) {
   unawaited(inst._applyLibraryFilterAfterPaneReset((s) => s.forkShowWatchlistReleases()));
 }
 
+/// Fork: whether the account's libraries, once loaded, include the Book Dock.
+bool forkHasBookDock(BuildContext context) =>
+    context.read<LibraryProvider>().libraries.any((l) => l['id'] == ApiService.bookDockLibraryId);
+
+/// Fork: the Book Dock on the Library tab, for a notification about files
+/// waiting there. False when the account has no Book Dock.
+bool forkOpenBookDock(BuildContext context) {
+  final inst = _AppShellState._instance;
+  final lib = context.read<LibraryProvider>();
+  if (inst == null || !forkHasBookDock(context)) return false;
+  forkRequestsClose();
+  if (lib.selectedLibraryId != ApiService.bookDockLibraryId) {
+    unawaited(lib.selectLibrary(ApiService.bookDockLibraryId));
+  }
+  unawaited(inst._applyLibraryFilterAfterPaneReset((_) {}));
+  return true;
+}
+
 /// Fork: Book requests on the Library tab (on My requests when [openList],
 /// else on the search started with [query]), for every place that opened
 /// `BookRequestsScreen`. Sheets and pages over the shell close first. Null

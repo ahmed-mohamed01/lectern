@@ -48,6 +48,11 @@ final forkSettingsImported = ValueNotifier<int>(0);
 /// BookOrbit theme (ForkThemeSync).
 const kForkBoThemeOwnedSettings = {'themeMode'};
 
+/// Settings that belong to the phone on BookOrbit: how often it checks for
+/// notifications goes with its own permission and battery rules, and an
+/// older copy's 0, the old default, would turn the check off unasked.
+const kForkBoPhoneSettings = {'episodeNotifIntervalMinutes'};
+
 /// The code BookOrbit sends when an admin has settings sync switched off.
 const kForkBoSyncDisabledCode = 'ABSORB_SETTINGS_SYNC_DISABLED';
 
@@ -369,7 +374,9 @@ class ForkBoSettingsSync {
   static bool staysLocal(String key) => staysLocalFor(key, active: active);
 
   static bool staysLocalFor(String key, {required bool active}) =>
-      active && kForkBoThemeOwnedSettings.contains(key);
+      active &&
+      (kForkBoThemeOwnedSettings.contains(key) ||
+          kForkBoPhoneSettings.contains(key));
 
   /// The status banner's heading when the last problem was the admin switch;
   /// upstream's says the server could not be reached, which it was.
@@ -412,4 +419,3 @@ class ForkBoSettingsSync {
     );
   }
 }
-
