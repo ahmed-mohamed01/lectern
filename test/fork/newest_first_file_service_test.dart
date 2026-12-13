@@ -57,6 +57,55 @@ void main() {
     expect(server.started, ['a', 'b', 'e']);
   });
 
+  test('a cover on screen goes before a newer one', () async {
+    final server = _Server();
+    final files = NewestFirstFileService(
+      inner: server,
+      width: 1,
+      first: (waiting) => waiting.contains('b') ? 'b' : null,
+    );
+    final a = files.get('a');
+    for (final u in ['b', 'c', 'd']) {
+      unawaited(files.get(u));
+    }
+    await pumpEventQueue();
+    final body = (await a).content.toList();
+    await server.bodies['a']!.close();
+    await body;
+    await pumpEventQueue();
+    expect(server.started, ['a', 'b']);
+  });
+
+  test('with nothing waiting on screen, the newest goes', () async {
+    final server = _Server();
+    final files = NewestFirstFileService(inner: server, width: 1, first: (_) => null);
+    final a = files.get('a');
+    unawaited(files.get('b'));
+    unawaited(files.get('c'));
+    await pumpEventQueue();
+    final body = (await a).content.toList();
+    await server.bodies['a']!.close();
+    await body;
+    await pumpEventQueue();
+    expect(server.started, ['a', 'c']);
+  });
+
+  test('when picking the next cover fails, the newest goes and no slot is lost', () async {
+    final server = _Server();
+    final files = NewestFirstFileService(inner: server, width: 1, first: (_) => throw StateError('gone'));
+    final a = files.get('a');
+    unawaited(files.get('b'));
+    unawaited(files.get('c'));
+    await pumpEventQueue();
+    final body = (await a).content.toList();
+    server.bodies['a']!.add([1]);
+    await server.bodies['a']!.close();
+    expect(await body, [[1]]);
+    await pumpEventQueue();
+    expect(server.started, ['a', 'c']);
+    expect(files.load, (active: 1, waiting: 1));
+  });
+
   test('a slot is held until the body has arrived, not just the headers', () async {
     final server = _Server();
     final files = NewestFirstFileService(inner: server, width: 1);

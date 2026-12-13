@@ -407,77 +407,36 @@ extension _ForkGridBookTileState on _GridBookTileState {
           flying: flying,
         ); // Fork
         if (!isSquare) {
-          if (coverUrl.startsWith('/')) {
-            return Image.file(
-              File(coverUrl),
-              fit: BoxFit.cover,
-              cacheWidth: decodeWidth,
-              errorBuilder: (_, __, ___) => placeholder,
-            );
-          }
-          return CachedNetworkImage(
-            imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
-            imageUrl: coverUrl,
-            cacheKey: CoverCache.keyFor(coverUrl),
+          return ForkFadingCover(
+            image: _forkCoverProvider(coverUrl, headers, decodeWidth),
+            url: forkFadeCovers ? coverUrl : null,
             fit: BoxFit.cover,
-            httpHeaders: headers,
-            memCacheWidth: decodeWidth,
-            fadeInDuration: Duration.zero,
-            fadeOutDuration: Duration.zero,
-            placeholder: (_, __) => const ForkLoadingCover(),
-            errorWidget: (_, __, ___) => placeholder,
+            placeholder: const ForkLoadingCover(),
+            error: placeholder,
+            fade: forkFadeCovers && !flying,
           );
         }
         // The letterbox fill behind non-square art. A real gaussian here means one
         // offscreen blur layer per tile, which piles up GPU memory on dense grids
         // and gets the app OOM-killed mid-scroll - a tiny decode stretched to size
         // looks the same under the scrim at tile sizes and costs nothing.
-        if (coverUrl.startsWith('/')) {
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Image.file(
-                File(coverUrl),
-                fit: BoxFit.cover,
-                cacheWidth: 32,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              ),
-              Container(color: Colors.black.withValues(alpha: 0.15)),
-              Image.file(
-                File(coverUrl),
-                fit: BoxFit.contain,
-                cacheWidth: decodeWidth,
-                errorBuilder: (_, __, ___) => placeholder,
-              ),
-            ],
-          );
-        }
         return Stack(
           fit: StackFit.expand,
           children: [
-            CachedNetworkImage(
-              imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
-              imageUrl: coverUrl,
-              cacheKey: CoverCache.keyFor(coverUrl),
+            ForkFadingCover(
+              image: _forkCoverProvider(coverUrl, headers, 32),
               fit: BoxFit.cover,
-              httpHeaders: headers,
-              memCacheWidth: 32,
-              fadeInDuration: Duration.zero,
-              fadeOutDuration: Duration.zero,
-              errorWidget: (_, __, ___) => const SizedBox.shrink(),
+              tint: Colors.black.withValues(alpha: 0.15),
+              placeholder: const ForkLoadingCover(),
+              error: const SizedBox.shrink(),
+              fade: forkFadeCovers && !flying,
             ),
-            Container(color: Colors.black.withValues(alpha: 0.15)),
-            CachedNetworkImage(
-              imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
-              imageUrl: coverUrl,
-              cacheKey: CoverCache.keyFor(coverUrl),
+            ForkFadingCover(
+              image: _forkCoverProvider(coverUrl, headers, decodeWidth),
+              url: forkFadeCovers ? coverUrl : null,
               fit: BoxFit.contain,
-              httpHeaders: headers,
-              memCacheWidth: decodeWidth,
-              fadeInDuration: Duration.zero,
-              fadeOutDuration: Duration.zero,
-              placeholder: (_, __) => const ForkLoadingCover(),
-              errorWidget: (_, __, ___) => placeholder,
+              error: placeholder,
+              fade: forkFadeCovers && !flying,
             ),
           ],
         );
@@ -485,6 +444,25 @@ extension _ForkGridBookTileState on _GridBookTileState {
     );
   }
 }
+
+/// A cover at [width] pixels, from the phone or through the cover cache.
+ImageProvider _forkCoverProvider(
+  String url,
+  Map<String, String> headers,
+  int width,
+) => ResizeImage.resizeIfNeeded(
+  width,
+  null,
+  url.startsWith('/')
+      ? FileImage(File(url))
+      : CachedNetworkImageProvider(
+              url,
+              headers: headers,
+              cacheKey: CoverCache.keyFor(url),
+              imageRenderMethodForWeb: ImageRenderMethodForWeb.HttpGet,
+            )
+            as ImageProvider,
+);
 
 extension _ForkStackedCovers on _StackedCovers {
   Widget _forkBuild(BuildContext context) {
@@ -617,6 +595,17 @@ extension _ForkStackedCovers on _StackedCovers {
   Widget _forkCoverImage(BuildContext context, String? url) {
     if (url == null) return _placeholder();
     final decodeWidth = coverGridDecodeWidth(context);
+    // A collapsed series sits among the Books grid's fading covers.
+    if (forkFadeCovers &&
+        context.findAncestorWidgetOfExactType<GridSeriesTile>() != null) {
+      return ForkFadingCover(
+        image: _forkCoverProvider(url, mediaHeaders, decodeWidth),
+        url: url,
+        fit: BoxFit.cover,
+        placeholder: ColoredBox(color: cs.surfaceContainerHighest),
+        error: _placeholder(),
+      );
+    }
     // Series stacked covers are always cropped to fit - no blur padding needed
     if (url.startsWith('/')) {
       return Image.file(

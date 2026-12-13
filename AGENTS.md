@@ -129,7 +129,7 @@ flutter test
 - Lists use builders (`ListView.builder`, `SliverList`). Covers go through `CoverCache` at the size shown, never full size in a grid.
 - Reuse the shared HTTP client and the request joining in `lib/services/fork/bookorbit_perf.dart`. Do not open a new `http.Client`.
 - Fire independent requests together (`Future.wait`), not one after another.
-- Screens appear whole: no spinners that swap to content, no late layout shift, no fade-in of covers. Load before you show, with a time cap.
+- Screens appear whole: no spinners that swap to content, no late layout shift, no fade-in of covers (but BookOrbit book tiles', in the Library and the sheets and shelves that share them, the user's pick: `ForkFadingCover`). Load before you show, with a time cap.
 - Profile a suspected slowdown on a `--profile` build before and after. Report the numbers.
 
 ## 7. Workflow
