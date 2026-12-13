@@ -46,10 +46,11 @@ class ForkStatsMediaPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: ForkFrostedPill(
             padding: const EdgeInsets.all(5),
+            tucksAway: hideOnScroll,
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+              child: ForkSlidingSwitcher(
+                index: options.indexWhere((o) => o.value == value),
                 children: [for (final option in options) _tab(cs, option)],
               ),
             ),
@@ -89,14 +90,15 @@ class ForkStatsMediaPill extends StatelessWidget {
       button: true,
       selected: active,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: active
             ? null
             : () {
                 ForkHaptics.tap();
                 onChanged(option.value);
               },
-        child: ForkSwitcherTab(
-          active: active,
+        child: Padding(
+          padding: ForkSlidingSwitcher.tabPadding,
           child: Text(
             option.label,
             maxLines: 1,
@@ -104,7 +106,7 @@ class ForkStatsMediaPill extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-              color: ForkSwitcherTab.inkOf(cs, active),
+              color: ForkSlidingSwitcher.inkOf(cs, active),
             ),
           ),
         ),

@@ -282,7 +282,7 @@ class SettingsSyncService {
   // Config, scoped per account.
 
   Future<bool> getEnabled() async =>
-      await ScopedPrefs.getBool('settingsSyncEnabled') ?? false;
+      ForkBoSettingsSync.inFirstSync || (await ScopedPrefs.getBool('settingsSyncEnabled') ?? false); // Fork
 
   Future<void> setEnabled(bool v) async {
     await ScopedPrefs.setBool('settingsSyncEnabled', v);
@@ -365,6 +365,7 @@ class SettingsSyncService {
   Future<Set<String>> _activeKeys() async => {
         ..._syncedKeys,
         if (await getSyncRmab()) 'rmab',
+        if (ForkBoSettingsSync.active) forkBackupKey, // Fork
       };
 
 
@@ -811,6 +812,7 @@ class SettingsSyncService {
       if (full.containsKey(key) && full[key] != null) out[key] = full[key];
     }
     out['settings'] = _stripSettings(out['settings']);
+    forkTrimSynced(out); // Fork
     return out;
   }
 

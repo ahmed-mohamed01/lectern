@@ -33,6 +33,7 @@ import '../utils/app_platform.dart';
 import '../utils/server_url.dart';
 import '../widgets/fork/login_backend_link.dart'; // Fork
 import '../services/fork/fork_links.dart'; // Fork
+import '../widgets/fork/login_private_server.dart'; // Fork
 import '../services/fork/lectern_ids.dart'; // Fork
 import '../services/fork/fork_backup.dart'; // Fork
 
@@ -90,6 +91,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   // App version
   String _appVersion = '';
+  late final _forkHome = _ForkLoginHome(_forkOpensPrivate()); // Fork
 
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
@@ -144,10 +146,12 @@ class _LoginScreenState extends State<LoginScreen>
         setState(() => _backend = auth.backend);
         _prefillLogin(serverUrl, auth.username ?? '');
       }
+      _forkFillPrivate(); // Fork
     });
   }
 
   void _prefillLogin(String serverUrl, String username) {
+    _forkPrefilling(serverUrl); // Fork
     final resolvedServerUrl = AppPlatform.isWeb
         ? serverUrlFromWebOrigin(Uri.base) ?? serverUrl
         : serverUrl;
@@ -676,6 +680,7 @@ class _LoginScreenState extends State<LoginScreen>
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  if (_forkHome.on) _forkPrivateHeader(cs) else ...[ // Fork
                                   // Section label
                                   Padding(
                                     padding: const EdgeInsets.only(left: 4, bottom: 16),
@@ -943,6 +948,7 @@ class _LoginScreenState extends State<LoginScreen>
                                     ),
                                   ],
 
+                                  ], // Fork
                                   // Credentials — always visible
                                   _buildCredentialFields(cs, tt),
                                 ],
@@ -1573,7 +1579,7 @@ class _LoginScreenState extends State<LoginScreen>
         const SizedBox(height: 16),
 
         // Login error message
-        if (_loginError != null)
+        if (_forkShownError() != null) // Fork
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Container(
@@ -1590,7 +1596,7 @@ class _LoginScreenState extends State<LoginScreen>
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      _loginError!,
+                      _forkShownError()!, // Fork
                       style: tt.bodySmall?.copyWith(color: cs.error),
                     ),
                   ),

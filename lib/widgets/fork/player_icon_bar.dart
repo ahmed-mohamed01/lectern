@@ -124,6 +124,7 @@ extension ForkPlayerBar on CardActionDelegate {
     icon: isEbookPdf ? Icons.picture_as_pdf_outlined : Icons.menu_book_outlined,
     color: fg, iconSize: iconSize,
     tooltip: _readAlongInstead ? AppLocalizations.of(context)!.readAlong : 'Read',
+    filled: true,
     onTap: () => _readAlongInstead ? onReadAlongTap?.call() : onEbookTap?.call(),
   );
 
@@ -362,9 +363,16 @@ extension ForkPlayerBar on CardActionDelegate {
   }
 }
 
-/// A borderless icon button for the player's icon bar and top pill. A
-/// [label] replaces the icon (a running sleep timer's countdown); a
-/// [progress] rings it (a download in flight).
+/// The fill the speed pill and the book button share; at 48 dp square its
+/// corners make a circle.
+BoxDecoration _pillFill(BuildContext context) => BoxDecoration(
+  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: _inkAlpha(0.1, 0.06)),
+  borderRadius: BorderRadius.circular(24),
+);
+
+/// An icon button for the player's icon bar and top pill, borderless unless
+/// [filled]. A [label] replaces the icon (a running sleep timer's
+/// countdown); a [progress] rings it (a download in flight).
 class _PlainIconButton extends StatelessWidget {
   final IconData icon;
   final Color color;
@@ -376,7 +384,9 @@ class _PlainIconButton extends StatelessWidget {
   final double height;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
-  const _PlainIconButton({required this.icon, required this.color, required this.tooltip, this.label, this.progress, this.iconSize = 24, this.width = size, this.height = size, this.onTap, this.onLongPress});
+  /// Sits in a circle filled like the speed pill.
+  final bool filled;
+  const _PlainIconButton({required this.icon, required this.color, required this.tooltip, this.label, this.progress, this.iconSize = 24, this.width = size, this.height = size, this.onTap, this.onLongPress, this.filled = false});
 
   /// Material's minimum touch target.
   static const size = 48.0;
@@ -401,7 +411,11 @@ class _PlainIconButton extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
-      child: SizedBox(width: width, height: height, child: Center(child: content)),
+      child: Container(
+        width: width, height: height, alignment: Alignment.center,
+        decoration: filled ? _pillFill(context) : null,
+        child: content,
+      ),
     );
     // Long-press names the button, as Android's icon buttons do - unless
     // long-press already does something (quick bookmark).
@@ -487,10 +501,7 @@ class _PlayerSpeedPillState extends State<PlayerSpeedPill> {
               width: PlayerSpeedPill.width,
               height: 48,
               alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: cs.onSurface.withValues(alpha: _inkAlpha(0.1, 0.06)),
-                borderRadius: BorderRadius.circular(24),
-              ),
+              decoration: _pillFill(context),
               child: Text(_fmt(speed), style: TextStyle(
                 color: changed ? _inkAccent(widget.accent) : cs.onSurface.withValues(alpha: _inkAlpha(0.85, 1.0)),
                 fontSize: 15, fontWeight: FontWeight.w700,

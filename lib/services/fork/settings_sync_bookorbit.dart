@@ -3,17 +3,24 @@ import 'dart:convert';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../main.dart' show rootNavigatorKey;
+import '../../widgets/fork/settings_restore_prompt.dart';
+import '../../widgets/overlay_toast.dart';
 import '../api_service.dart';
 import '../scoped_prefs.dart';
 import '../settings_sync_service.dart';
 import '../user_account_service.dart';
+import 'account_backend.dart';
 import 'settings_sync_copies.dart';
+import 'theme/theme_store.dart';
 
 export '../../widgets/fork/settings_copies_sheet.dart'
     show ForkSettingsCopiesTile;
+export 'fork_backup.dart' show forkBackupKey, forkTrimSynced;
 // ReadMeABook is hidden, so its sync switch and its token stay off.
 export 'rmab_hidden.dart' show forkShowRmab;
 
@@ -36,6 +43,11 @@ const kForkBoSyncOffTitle = 'Sync is off on your server';
 const kForkBoCopyUnavailable = 'This settings copy is no longer available';
 const kForkBoCopyUploadFailed =
     'Settings restored on this device. Upload to BookOrbit failed.';
+const kForkBoSettingsRestored = 'Lectern settings restored';
+const kForkBoRestoreFailed =
+    'Could not restore your settings. Lectern will ask again next time it starts.';
+const kForkBoSyncTurnOnFailed =
+    'Could not reach BookOrbit, so sync stays off. Try again shortly.';
 const kForkBoSyncBusy = 'Settings sync is already running. Try again shortly.';
 
 /// Bumped after a synced download is applied, so screens holding settings in
@@ -45,7 +57,7 @@ final forkSettingsImported = ValueNotifier<int>(0);
 
 /// Settings that BookOrbit syncs on its own and so never ride in the settings
 /// payload on a BookOrbit account: the light or dark mode travels with the
-/// BookOrbit theme (ForkThemeSync).
+/// BookOrbit theme (ForkThemeSync), while the app follows that theme.
 const kForkBoThemeOwnedSettings = {'themeMode'};
 
 /// Settings that belong to the phone on BookOrbit: how often it checks for
@@ -105,6 +117,167 @@ class ForkBoSettingsSync {
       _sourceLoad = account == null ? null : _loadSource(account);
     }
     if (bo != null) _deviceLoad ??= _readDevice();
+    if (accountChanged && account != null) {
+      unawaited(firstSync = _firstSync(account));
+    }
+  }
+
+  static const _enabledKey = 'settingsSyncEnabled';
+
+  /// Set for an account that had nothing saved on this device when it signed
+  /// in, until its first sync is settled. Kept across launches, so a server
+  /// that was down or a closed app only puts the question off.
+  static const _newHereKey = 'fork_settings_sync_new_here';
+  static final _firstSyncKey = Object();
+
+  @visibleForTesting
+  static Future<void>? firstSync;
+
+  /// Asks a new sign-in whether to take the stored copy.
+  @visibleForTesting
+  static Future<bool?> Function({
+    String? device,
+    DateTime? savedAt,
+    required Future<bool> Function() wanted,
+  })
+  askRestore = forkAskRestoreSettings;
+
+  /// Asks whose settings win when sync is switched on: true for the stored
+  /// copy, false for this device's, null to leave sync off.
+  @visibleForTesting
+  static Future<bool?> Function({String? device, DateTime? savedAt}) askTurnOn =
+      forkAskTurnOnSync;
+
+  static bool _turningOn = false;
+
+  /// Runs before the sync page switches sync on; false leaves it off. A device
+  /// with no record of a sync sends before it fetches, so it would replace the
+  /// stored copy with its own settings. Here the user picks, and that first
+  /// sync is done before the switch goes on.
+  static Future<bool> turnOn() async {
+    if (!active) return true;
+    if (_turningOn) return false;
+    _turningOn = true;
+    try {
+      final base = await ScopedPrefs.getString('settingsSyncBase');
+      if (base != null && base.isNotEmpty) return true;
+      final (api, account) = await _require();
+      final stored = _note(await api.forkSettingsSyncGet(), account);
+      final sync = SettingsSyncService();
+      var useStored = false;
+      if (stored.statusCode == 200) {
+        final body = utf8.decode(stored.bodyBytes);
+        final answer = await askTurnOn(
+          device: ForkSettingsDevice.nameFromPayload(body),
+          savedAt: forkSettingsSavedAt(body),
+        );
+        if (answer == null) return false;
+        _checkAccount(account);
+        useStored = answer;
+      } else if (stored.statusCode != 404) {
+        throw StateError('Settings copy HTTP ${stored.statusCode}');
+      }
+      if (!await _runFirst(
+        useStored ? () => sync.pull(force: true) : sync.push,
+      )) {
+        throw StateError('First sync failed');
+      }
+      _checkAccount(account);
+      await ScopedPrefs.remove(_newHereKey);
+      return true;
+    } catch (e) {
+      debugPrint('[SettingsSync] not turned on: ${e.runtimeType}');
+      showNavigatorOverlayToast(
+        rootNavigatorKey.currentState,
+        _serverDisabled ? kForkBoSyncDisabled : kForkBoSyncTurnOnFailed,
+        icon: Icons.error_outline_rounded,
+      );
+      return false;
+    } finally {
+      _turningOn = false;
+    }
+  }
+
+  /// Runs [sync] while the switch is still off. True when it went through.
+  static Future<bool> _runFirst(Future<SyncResult> Function() sync) async {
+    final r = await runZoned(sync, zoneValues: {_firstSyncKey: true});
+    if (!r.ok || r.message == 'busy') return false;
+    // The copy may have brought the choice to follow the BookOrbit theme.
+    unawaited(ForkThemeSync.pull(fresh: true));
+    return true;
+  }
+
+  /// Whether the caller is the first sync itself, which runs before sync
+  /// counts as on.
+  static bool get inFirstSync => Zone.current[_firstSyncKey] == true;
+
+  /// Called on every sign-in, before anything is saved for the account.
+  static Future<void> noteSignIn() async {
+    final scope = UserAccountService().activeScopeKey;
+    if (scope.isEmpty || !active) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getKeys().any((k) => k.startsWith('$scope:'))) return;
+      await prefs.setBool(ScopedPrefs.keyForScope(scope, _newHereKey), true);
+    } catch (_) {
+      // Sync then stays off if a copy is stored, as on a device in use.
+    }
+  }
+
+  /// Sync is on by default on BookOrbit, but only once a first sync has
+  /// worked. The sync service sends before it fetches on a device that never
+  /// synced, so simply defaulting the switch to on would let a new phone
+  /// replace the stored copy with factory settings. With nothing stored this
+  /// device sends its own. With a copy stored, a device new to the account
+  /// asks whether to restore it; one already in use stays off, as either way
+  /// round would overwrite something. Starting fresh leaves sync off too: on,
+  /// it would reset the account's other devices. A switch the user has
+  /// touched is left alone.
+  static Future<void> _firstSync(String account) async {
+    Future<bool> undecided() async =>
+        _account == account &&
+        UserAccountService().activeScopeKey == account &&
+        await ScopedPrefs.getBool(_enabledKey) == null;
+    final sync = SettingsSyncService();
+    try {
+      if (!await undecided()) return;
+      final (api, _) = await _require();
+      final stored = _note(await api.forkSettingsSyncGet(), account);
+      if (!await undecided()) return;
+      if (stored.statusCode == 404) {
+        if (!await _runFirst(sync.push)) return;
+      } else {
+        if (stored.statusCode != 200) return;
+        if (await ScopedPrefs.getBool(_newHereKey) != true) return;
+        final body = utf8.decode(stored.bodyBytes);
+        final restore = await askRestore(
+          device: ForkSettingsDevice.nameFromPayload(body),
+          savedAt: forkSettingsSavedAt(body),
+          wanted: undecided,
+        );
+        if (restore == null || !await undecided()) return;
+        if (!restore) {
+          await sync.setEnabled(false);
+          await ScopedPrefs.remove(_newHereKey);
+          return;
+        }
+        final restored = await _runFirst(() => sync.pull(force: true));
+        showNavigatorOverlayToast(
+          rootNavigatorKey.currentState,
+          restored ? kForkBoSettingsRestored : kForkBoRestoreFailed,
+          icon: restored
+              ? Icons.check_circle_outline_rounded
+              : Icons.error_outline_rounded,
+        );
+        if (!restored) return;
+      }
+      if (!await undecided()) return;
+      await sync.setEnabled(true);
+      await ScopedPrefs.remove(_newHereKey);
+      debugPrint('[SettingsSync] on by default for this BookOrbit account');
+    } catch (e) {
+      debugPrint('[SettingsSync] first sync skipped: ${e.runtimeType}');
+    }
   }
 
   static Future<void> _loadSource(String account) async {
@@ -168,12 +341,7 @@ class ForkBoSettingsSync {
     // Keep a restore on the BookOrbit transport if the account changes.
     // _current rejects the old scope instead of falling through to WebDAV.
     if (_restoreRequest != null) return true;
-    final scope = UserAccountService().activeScopeKey;
-    if (scope.isEmpty) return false;
-    for (final a in UserAccountService().accounts) {
-      if (a.scopeKey == scope) return a.backend.isBookOrbit;
-    }
-    return false;
+    return forkOnBookOrbit();
   }
 
   static Future<BookOrbitApiService?> _current() async {
@@ -215,20 +383,43 @@ class ForkBoSettingsSync {
         account,
         ForkSettingsDevice.nameFromPayload(utf8.decode(response.bodyBytes)),
       );
+      final prefs = await SharedPreferences.getInstance();
+      final (:body, :held) = forkHoldUnsentHighlights(
+        utf8.decode(response.bodyBytes),
+        (itemId) => prefs.getString(
+          ScopedPrefs.keyForScope(account, 'ebook_annotations_$itemId'),
+        ),
+      );
+      _checkAccount(account);
+      final key = ScopedPrefs.keyForScope(account, _heldKey);
+      if (held.isEmpty) {
+        await prefs.remove(key);
+      } else {
+        await prefs.setString(key, jsonEncode(held));
+      }
+      return http.Response.bytes(utf8.encode(body), 200);
     }
     return response;
   }
+
+  /// Highlights in the stored copy that another device has yet to send to
+  /// BookOrbit. Not shown or sent from here, only passed on in uploads.
+  static const _heldKey = 'fork_settings_sync_held_highlights';
 
   static Future<http.Response> put(String body) async {
     final (api, account) = await _require();
     await _deviceLoad;
     _checkAccount(account);
     final device = _device;
-    if (device != null) {
+    final prefs = await SharedPreferences.getInstance();
+    final held = prefs.getString(ScopedPrefs.keyForScope(account, _heldKey));
+    if (device != null || held != null) {
       final payload = jsonDecode(body) as Map<String, dynamic>;
-      payload['device'] = device.toJson();
+      if (device != null) payload['device'] = device.toJson();
+      if (held != null) forkWithHeldHighlights(payload, jsonDecode(held));
       body = jsonEncode(payload);
     }
+    _checkAccount(account);
     final response = _note(await api.forkSettingsSyncPut(body), account);
     if (response.statusCode >= 200 && response.statusCode < 300) {
       await _saveSource(account, device?.name);
@@ -255,8 +446,11 @@ class ForkBoSettingsSync {
     }
   }
 
-  static Future<List<ForkSettingsVersion>> versions() async {
+  /// The copies of [scope]'s account. Their ids mean nothing on another one,
+  /// so a sheet left open across a switch must not list that account's.
+  static Future<List<ForkSettingsVersion>> versions(String scope) async {
     final (api, account) = await _require();
+    if (account != scope) throw StateError(kForkBoSyncNotReady);
     final response = _note(
       await api.forkSettingsSyncVersions().timeout(const Duration(seconds: 8)),
       account,
@@ -265,6 +459,19 @@ class ForkBoSettingsSync {
       throw StateError('Settings copies HTTP ${response.statusCode}');
     }
     return ForkSettingsVersion.parseList(utf8.decode(response.bodyBytes));
+  }
+
+  /// Deletes an older copy of [scope]'s account, as [versions] listed it.
+  static Future<void> deleteVersion(String scope, int id) async {
+    final (api, account) = await _require();
+    if (account != scope) throw StateError(kForkBoSyncNotReady);
+    final response = _note(
+      await api.forkSettingsSyncDeleteVersion(id),
+      account,
+    );
+    if (response.statusCode != 204) {
+      throw StateError('Delete settings copy HTTP ${response.statusCode}');
+    }
   }
 
   static Future<ForkSettingsRestoreResult> restoreVersion(int id) async {
@@ -371,12 +578,22 @@ class ForkBoSettingsSync {
   }
 
   /// Whether settings entry [key] stays off the payload, both ways.
-  static bool staysLocal(String key) => staysLocalFor(key, active: active);
+  static bool staysLocal(String key) => staysLocalFor(
+    key,
+    active: active,
+    followsTheme: ForkTheme.notifier.value.followBookOrbit,
+  );
 
-  static bool staysLocalFor(String key, {required bool active}) =>
+  /// The theme's settings stay only while the BookOrbit theme carries them
+  /// ([followsTheme]); the phone's always do.
+  static bool staysLocalFor(
+    String key, {
+    required bool active,
+    bool followsTheme = true,
+  }) =>
       active &&
-      (kForkBoThemeOwnedSettings.contains(key) ||
-          kForkBoPhoneSettings.contains(key));
+      (kForkBoPhoneSettings.contains(key) ||
+          (followsTheme && kForkBoThemeOwnedSettings.contains(key)));
 
   /// The status banner's heading when the last problem was the admin switch;
   /// upstream's says the server could not be reached, which it was.

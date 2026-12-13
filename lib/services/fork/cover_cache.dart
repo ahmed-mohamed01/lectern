@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
+import 'cover_sight.dart';
 import 'newest_first_file_service.dart';
 import 'offline_library_cache_model.dart';
 
@@ -40,7 +41,7 @@ class CoverCache {
     stalePeriod: const Duration(days: 60),
     maxNrOfCacheObjects: forkCoverCacheBase,
     // The covers on screen download before the ones scrolled past.
-    fileService: NewestFirstFileService(),
+    fileService: NewestFirstFileService(first: CoverSight.next),
   )));
 
   /// Makes this the cache every `CachedNetworkImage` without its own uses, so

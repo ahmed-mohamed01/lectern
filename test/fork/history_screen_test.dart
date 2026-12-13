@@ -127,24 +127,27 @@ void main() {
     });
   });
 
-  testWidgets('the tabs switch to Activity, Awards and back', (tester) async {
-    addTearDown(() => forkStatsPane.value = ForkStatsPane.stats);
+  testWidgets('the tabs open on Activity, first on the left, and switch to Stats, Awards and back', (tester) async {
+    addTearDown(() => forkStatsPane.value = ForkStatsPane.activity);
     var changes = 0;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: StatefulBuilder(builder: (context, setState) => ForkStatsTabs(onChanged: () => setState(() => changes++)))),
     ));
-    expect(forkStatsPane.value, ForkStatsPane.stats);
-    await tester.tap(find.text('Activity'));
-    await tester.pump();
     expect(forkStatsPane.value, ForkStatsPane.activity);
-    await tester.tap(find.text('Activity'));
+    double x(String label) => tester.getCenter(find.text(label)).dx;
+    expect(x('Activity'), lessThan(x('Stats')));
+    expect(x('Stats'), lessThan(x('Awards')));
+    await tester.tap(find.text('Stats'));
+    await tester.pump();
+    expect(forkStatsPane.value, ForkStatsPane.stats);
+    await tester.tap(find.text('Stats'));
     await tester.pump();
     expect(changes, 1);
     await tester.tap(find.text('Awards'));
     await tester.pump();
     expect(forkStatsPane.value, ForkStatsPane.awards);
-    await tester.tap(find.text('Stats'));
-    expect(forkStatsPane.value, ForkStatsPane.stats);
+    await tester.tap(find.text('Activity'));
+    expect(forkStatsPane.value, ForkStatsPane.activity);
   });
 
   testWidgets('a timeline lists the finished books above its sessions', (tester) async {

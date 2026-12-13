@@ -259,6 +259,23 @@ void main() {
       const key = 'episodeNotifIntervalMinutes';
       expect(ForkBoSettingsSync.staysLocalFor(key, active: true), isTrue);
       expect(ForkBoSettingsSync.staysLocalFor(key, active: false), isFalse);
+      // Whatever the theme does.
+      expect(
+        ForkBoSettingsSync.staysLocalFor(
+          key,
+          active: true,
+          followsTheme: false,
+        ),
+        isTrue,
+      );
+      expect(
+        ForkBoSettingsSync.staysLocalFor(
+          'themeMode',
+          active: true,
+          followsTheme: false,
+        ),
+        isFalse,
+      );
     });
     test('WebDAV keeps carrying it, and other settings travel', () {
       expect(

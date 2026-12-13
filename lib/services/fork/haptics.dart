@@ -6,9 +6,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../widgets/fork/reader_route.dart' show ForkTapOrigin;
 
 /// How strong touch feedback is. [standard] plays Android's own effect for
 /// each action, as the system's controls do; [light] and [strong] scale it
@@ -271,7 +274,8 @@ class ForkSwipeThreshold {
 
 /// The app's binding: Flutter's own, with every `HapticFeedback` call sent
 /// through [ForkHaptics.passFlutterHaptic], so upstream's and the
-/// framework's vibrations follow the Haptics settings too.
+/// framework's vibrations follow the Haptics settings too. Being the app's
+/// one binding, it also notes the button under each tap ([ForkTapOrigin]).
 class ForkHapticsBinding extends WidgetsFlutterBinding {
   static bool _made = false;
 
@@ -286,6 +290,16 @@ class ForkHapticsBinding extends WidgetsFlutterBinding {
   @override
   BinaryMessenger createBinaryMessenger() =>
       _HapticsMessenger(super.createBinaryMessenger());
+
+  /// Notes the button each tap lands on, so a book can open out of its
+  /// Read button and close back into it.
+  @override
+  void dispatchEvent(PointerEvent event, HitTestResult? hitTestResult) {
+    if (event is PointerDownEvent && hitTestResult != null) {
+      ForkTapOrigin.note(hitTestResult);
+    }
+    super.dispatchEvent(event, hitTestResult);
+  }
 }
 
 class _HapticsMessenger implements BinaryMessenger {

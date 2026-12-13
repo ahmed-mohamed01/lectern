@@ -23,6 +23,12 @@ const _empty = 'No settings copies yet';
 const _loadError = 'Could not load settings copies from BookOrbit';
 const _latest = 'Latest';
 const _restoring = 'Restoring settings…';
+const _deleteTitle = 'Delete this copy?';
+const _deleteBody =
+    "It is removed from BookOrbit and can't be brought back. The settings on "
+    'your devices stay as they are.';
+const _deleting = 'Deleting copy…';
+const _deleteFailed = 'Could not delete this settings copy';
 
 class ForkSettingsCopiesTile extends StatefulWidget {
   const ForkSettingsCopiesTile({
@@ -64,8 +70,11 @@ class _ForkSettingsCopiesTileState extends State<ForkSettingsCopiesTile> {
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
         ),
-        builder: (_) =>
-            _SettingsCopiesSheet(restore: (id) => _restore(scope, id)),
+        builder: (_) => _SettingsCopiesSheet(
+          load: () => ForkBoSettingsSync.versions(scope),
+          restore: (id) => _restore(scope, id),
+          delete: (id) => ForkBoSettingsSync.deleteVersion(scope, id),
+        ),
       ),
     );
   }
@@ -115,9 +124,15 @@ class _ForkSettingsCopiesTileState extends State<ForkSettingsCopiesTile> {
 }
 
 class _SettingsCopiesSheet extends StatefulWidget {
-  const _SettingsCopiesSheet({required this.restore});
+  const _SettingsCopiesSheet({
+    required this.load,
+    required this.restore,
+    required this.delete,
+  });
 
+  final Future<List<ForkSettingsVersion>> Function() load;
   final Future<ForkSettingsRestoreResult> Function(int id) restore;
+  final Future<void> Function(int id) delete;
 
   @override
   State<_SettingsCopiesSheet> createState() => _SettingsCopiesSheetState();
@@ -126,7 +141,8 @@ class _SettingsCopiesSheet extends StatefulWidget {
 class _SettingsCopiesSheetState extends State<_SettingsCopiesSheet> {
   List<({int id, String title, String detail})>? _rows;
   String? _error;
-  bool _busy = false;
+  String? _working;
+  bool get _busy => _working != null;
 
   @override
   void initState() {
@@ -136,7 +152,7 @@ class _SettingsCopiesSheetState extends State<_SettingsCopiesSheet> {
 
   Future<void> _load() async {
     try {
-      final versions = await ForkBoSettingsSync.versions();
+      final versions = await widget.load();
       if (!mounted) return;
       final date = DateFormat(
         'd MMM, HH:mm',
@@ -153,38 +169,73 @@ class _SettingsCopiesSheetState extends State<_SettingsCopiesSheet> {
       ];
       setState(() => _rows = rows);
     } on ForkBoSyncDisabledException {
-      if (mounted) setState(() => _error = kForkBoSyncOffTitle);
+      if (!mounted) return;
+      setState(() {
+        _rows = null;
+        _error = kForkBoSyncOffTitle;
+      });
     } catch (_) {
       if (mounted) setState(() => _error = _loadError);
     }
   }
 
-  Future<void> _confirm(int id) async {
-    final l = AppLocalizations.of(context)!;
+  Future<bool> _ask(String title, String body, String action) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(_confirmTitle),
-        content: const Text(_confirmBody),
+        title: Text(title),
+        content: Text(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l.cancel),
+            child: Text(AppLocalizations.of(dialogContext)!.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l.restore),
+            child: Text(action),
           ),
         ],
       ),
     );
-    if (!mounted || confirmed != true) return;
-    setState(() => _busy = true);
+    return mounted && confirmed == true;
+  }
+
+  Future<void> _delete(({int id, String title, String detail}) row) async {
+    final id = row.id;
+    final action = AppLocalizations.of(context)!.delete;
+    if (!await _ask(
+      _deleteTitle,
+      '${row.title}\n${row.detail}\n\n$_deleteBody',
+      action,
+    ))
+      return;
+    setState(() => _working = _deleting);
+    try {
+      await widget.delete(id);
+      if (!mounted) return;
+      setState(() => _rows = [...?_rows?.where((row) => row.id != id)]);
+    } catch (_) {
+      if (!mounted) return;
+      showOverlayToast(
+        context,
+        _deleteFailed,
+        icon: Icons.error_outline_rounded,
+      );
+      // It may be gone already, deleted on the web or another device.
+      await _load();
+    }
+    if (mounted) setState(() => _working = null);
+  }
+
+  Future<void> _confirm(int id) async {
+    final action = AppLocalizations.of(context)!.restore;
+    if (!await _ask(_confirmTitle, _confirmBody, action)) return;
+    setState(() => _working = _restoring);
     final result = await widget.restore(id);
     if (!mounted) return;
     if (result.outcome == ForkSettingsRestoreOutcome.failed) {
-      setState(() => _busy = false);
+      setState(() => _working = null);
     } else {
       Navigator.pop(context);
     }
@@ -208,7 +259,7 @@ class _SettingsCopiesSheetState extends State<_SettingsCopiesSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      _busy ? _restoring : _title,
+                      _working ?? _title,
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
@@ -241,7 +292,17 @@ class _SettingsCopiesSheetState extends State<_SettingsCopiesSheet> {
                           ),
                           title: Text(row.title),
                           subtitle: Text(row.detail),
-                          trailing: index == 0 ? const Text(_latest) : null,
+                          trailing: index == 0
+                              ? const Text(_latest)
+                              : IconButton(
+                                  tooltip:
+                                      '${AppLocalizations.of(context)!.delete}: '
+                                      '${row.title}, ${row.detail}',
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                  ),
+                                  onPressed: _busy ? null : () => _delete(row),
+                                ),
                           enabled: !_busy,
                           onTap: _busy ? null : () => _confirm(row.id),
                         );

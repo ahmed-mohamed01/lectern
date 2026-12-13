@@ -85,6 +85,20 @@ const _scopedKeys = <String, _Kind>{
   'forkThemeTint': _Kind.text,
 };
 
+/// Left out of settings sync, though a backup keeps them: which speech engine
+/// works and how Bluetooth delays are matched belong to the phone, as
+/// upstream's transcription and Bluetooth settings do.
+const _deviceOnlyKeys = {'fork_tts_engine', 'fork_bt_auto_offset'};
+
+/// Drops what stays on the device from the fork's section of [payload].
+void forkTrimSynced(Map<String, dynamic> payload) {
+  final section = payload[forkBackupKey];
+  if (section is! Map) return;
+  for (final part in section.values) {
+    if (part is Map) part.removeWhere((k, _) => _deviceOnlyKeys.contains(k));
+  }
+}
+
 Object? _read(SharedPreferences prefs, String key, _Kind kind) {
   final v = prefs.get(key);
   return switch (kind) {

@@ -39,6 +39,7 @@ import '../widgets/episode_list_sheet.dart';
 import '../main.dart' show flatNotifier;
 import '../widgets/fork/theme/backdrop.dart'; // Fork
 import '../services/fork/hidden_settings.dart'; // Fork
+import '../services/fork/account_backend.dart'; // Fork
 import '../widgets/home_customize_sheet.dart';
 import '../widgets/playlist_detail_sheet.dart';
 import '../widgets/collection_detail_sheet.dart';
@@ -76,7 +77,7 @@ class HomeScreenState extends State<HomeScreen>
   bool _rectangleCovers = false;
   int _bookshelfCoverSize = 120;
   bool _showSubtitles = false;
-  bool _cardsOpenDetails = false;
+  bool _cardsOpenDetails = forkOnBookOrbit(); // Fork: its default
   bool _selectionMode = false;
   bool _batchActionBusy = false;
   int _dashboardRefreshTick = 0;

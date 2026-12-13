@@ -9,6 +9,7 @@ import '../../services/download_service.dart';
 import '../../utils/app_platform.dart';
 
 import 'back_gesture.dart';
+import 'held_insets.dart';
 import 'motion.dart';
 
 /// The full-screen player's route with the fork's motion: the phone shell
@@ -38,7 +39,7 @@ class ForkExpandedCardRoute extends ForkPlayerRoute {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => child;
+  ) => ForkHeldInsets(child: child);
 }
 
 /// The full-screen player's route motion.

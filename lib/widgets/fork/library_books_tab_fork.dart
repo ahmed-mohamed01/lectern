@@ -7,6 +7,12 @@ extension _ForkLibraryBooksTab on LibraryBooksTab {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final l = AppLocalizations.of(context)!;
+    final controller = scrollController;
+    final fastScroll = controller == null
+        ? null
+        : ForkFastScroll.books[controller];
+    final sparse = fastScroll?.hasSparseGrid == true ? fastScroll!.sparse : null;
+    final orderedCount = sparse == null ? items.length : fastScroll!.orderedCount;
     final frames = forkGridFrames(
       items,
       coverAspectRatio,
@@ -150,15 +156,27 @@ extension _ForkLibraryBooksTab on LibraryBooksTab {
       // the loader cell itself gets built on a tall viewport a page can't
       // fill - so this covers both the scroll case and the iPad fill case.
       final cols = responsiveGridCount(context);
-      final loadAheadAt = items.length - cols * LibraryBooksTab._loadAheadRows;
+      final loadAheadAt = orderedCount - cols * LibraryBooksTab._loadAheadRows;
+      if (sparse != null && controller != null) {
+        final extent = coverGridTileWidth(context) / cellRatio +
+            (showSubtitles ? coverGridSubtitleHeight(context) : 0);
+        fastScroll!.preserveGridFraction(extent, controller);
+      }
       // Not while a sheet is open on top: on a slow server every grid page
       // is seconds of work, queued ahead of whatever the sheet is asking for.
       final route = ModalRoute.of(context);
       void maybeLoadAhead(int index) {
         if (!hasMore || isLoadingPage || loadFailed) return;
-        if (index < loadAheadAt) return;
+        if (index < loadAheadAt ||
+            (sparse != null && index >= orderedCount + ForkSparsePages.pageSize) ||
+            fastScroll?.moving.value == true) {
+          return;
+        }
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (route != null && !route.isCurrent) return;
+          if ((route != null && !route.isCurrent) ||
+              fastScroll?.moving.value == true) {
+            return;
+          }
           onLoadMore();
         });
       }
@@ -216,8 +234,14 @@ extension _ForkLibraryBooksTab on LibraryBooksTab {
                     ),
               delegate: SliverChildBuilderDelegate((context, index) {
                 maybeLoadAhead(index);
-                if (index >= items.length) {
-                  if (loadFailed) {
+                final retry = loadFailed && index == orderedCount;
+                final item = index < orderedCount
+                    ? items[index]
+                    : sparse == null
+                        ? null
+                        : fastScroll!.sparseItemAt(index);
+                if (item == null || retry) {
+                  if (retry) {
                     return Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -237,6 +261,13 @@ extension _ForkLibraryBooksTab on LibraryBooksTab {
                       ),
                     );
                   }
+                  if (sparse != null) {
+                    return ForkSparsePlaceholder(
+                      state: fastScroll!,
+                      index: index,
+                      ratio: coverAspectRatio,
+                    );
+                  }
                   return const Center(
                     child: Padding(
                       padding: EdgeInsets.all(16),
@@ -244,10 +275,11 @@ extension _ForkLibraryBooksTab on LibraryBooksTab {
                     ),
                   );
                 }
-                final item = items[index];
                 if (item.containsKey('collapsedSeries')) {
                   final slot = slotOf(item);
                   return DeferredGridCell(
+                    fastScroll: fastScroll,
+                    placeholderRatio: slot,
                     memo: (item, slot, coverGridTileSettings(context)),
                     builder: (_) => GridSeriesTile(
                       item: item,
@@ -265,6 +297,8 @@ extension _ForkLibraryBooksTab on LibraryBooksTab {
                     itemId != null && selectedItemIds.contains(itemId);
                 final canToggle = itemId != null && onSelectionToggle != null;
                 return DeferredGridCell(
+                  fastScroll: fastScroll,
+                  placeholderRatio: slot,
                   memo: (
                     item,
                     index,
@@ -284,11 +318,23 @@ extension _ForkLibraryBooksTab on LibraryBooksTab {
                     selectionMode: selectionMode,
                     selected: selected,
                     onSelectionToggle: canToggle
-                        ? () => onSelectionToggle!(item, index)
+                        ? () {
+                            final visibleIndex = index < orderedCount
+                                ? index
+                                : items.indexWhere((row) => row['id'] == itemId &&
+                                    !row.containsKey('collapsedSeries'));
+                            if (visibleIndex >= 0) {
+                              onSelectionToggle!(item, visibleIndex);
+                            }
+                          }
                         : null,
                   ),
                 );
-              }, childCount: items.length + (hasMore ? 1 : 0)),
+              }, childCount: sparse == null
+                  ? items.length + (hasMore ? 1 : 0)
+                  : sparse.total > orderedCount
+                      ? sparse.total
+                      : orderedCount + (loadFailed && hasMore ? 1 : 0)),
             ),
           ),
         ],

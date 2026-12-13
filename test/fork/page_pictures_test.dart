@@ -163,4 +163,56 @@ void main() {
       expect(forkSwipeTurnWait, lessThanOrEqualTo(const Duration(seconds: 1)));
     });
   });
+
+  group('the picture a closing book shows', () {
+    test('serves only the page and look it was taken of', () {
+      final close = ForkClosePicture<String>()..put('a', 'cfi1', 3);
+      expect(close.ready('cfi1', 3), 'a');
+      expect(close.ready('cfi2', 3), isNull);
+      expect(close.ready('cfi1', 4), isNull);
+      expect(close.ready(null, 3), isNull);
+      expect(close.wants('cfi1', 3), isFalse);
+      expect(close.wants('cfi2', 3), isTrue);
+      expect(close.wants(null, 3), isFalse);
+    });
+
+    test('a retake keeps the old picture until the new one is in', () {
+      final close = ForkClosePicture<String>()..put('old', 'cfi1', 3);
+      close.carry(null, 'cfi1', 4);
+      expect(close.ready('cfi1', 4), 'old');
+      expect(close.wants('cfi1', 4), isTrue);
+      close.put('new', 'cfi1', 4);
+      expect(close.ready('cfi1', 4), 'new');
+      expect(close.wants('cfi1', 4), isFalse);
+    });
+
+    test("a retake carries over a page turn's own picture", () {
+      final close = ForkClosePicture<String>()..carry('turn', 'cfi1', 4);
+      expect(close.ready('cfi1', 4), 'turn');
+      // Any other change of look still drops it.
+      expect(close.ready('cfi1', 5), isNull);
+    });
+
+    test('a retake carries no picture of another page', () {
+      final close = ForkClosePicture<String>()..put('a', 'cfi1', 3);
+      close.carry(null, 'cfi2', 4);
+      expect(close.ready('cfi2', 4), isNull);
+    });
+
+    test('is freed once, by the pool, and not while held', () {
+      var now = DateTime(2026);
+      final freed = <String>[];
+      final pool = ForkPagePictures<String>(freed.add, clock: () => now);
+      final close = ForkClosePicture<String>();
+      bool holds(String p) => identical(p, close.image);
+      pool.add('a', holds);
+      close.put('a', 'cfi1', 1);
+      now = now.add(const Duration(seconds: 10));
+      pool.add('b', holds);
+      expect(freed, isEmpty);
+      close.put('b', 'cfi2', 1);
+      pool.freeAll();
+      expect(freed, ['a', 'b']);
+    });
+  });
 }

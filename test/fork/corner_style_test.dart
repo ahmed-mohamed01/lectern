@@ -15,6 +15,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ForkTheme.resetForTest();
+    ForkTheme.useAbsorbLook();
   });
 
   group('choice', () {

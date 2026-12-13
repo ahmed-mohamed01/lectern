@@ -82,12 +82,16 @@ import 'fork/page_pictures.dart'; // Fork
 import 'fork/constellations.dart'; // Fork
 import 'fork/guide_from_book.dart'; // Fork
 import 'fork/tts_kit.dart'; // Fork
+import 'fork/finished_page.dart'; // Fork
+import 'fork/reader_route.dart' show ForkPageStill, ForkOpeningScreen; // Fork
 
 part 'fork/ebook_reader_settings.dart';
 part 'fork/ebook_reader_turns.dart'; // Fork
 part 'fork/ebook_reader_constellations.dart'; // Fork
 part 'fork/ebook_reader_guide_links.dart'; // Fork
 part 'fork/ebook_reader_tts.dart'; // Fork
+part 'fork/ebook_reader_end.dart'; // Fork
+part 'fork/ebook_reader_close.dart'; // Fork
 
 typedef _ReaderAction = ({
   IconData icon,
@@ -804,8 +808,7 @@ class EbookReaderViewState extends State<EbookReaderView> with WidgetsBindingObs
   }
 
   // Fork: a step in whichever focus view is up.
-  void _focusStep(bool forward, {bool byUser = true}) =>
-      _word.on ? _wordStep(forward, byUser: byUser) : _sentenceStep(forward);
+  void _focusStep(bool forward, {bool byUser = true}) => _forkFocusStep(forward, byUser: byUser);
 
   void _sentenceStep(bool forward, {bool byUser = true}) {
     if (!_focusView || _sentenceSection < 0 || _sentencesLoading) return;
@@ -861,6 +864,7 @@ class EbookReaderViewState extends State<EbookReaderView> with WidgetsBindingObs
       sec += dir;
     }
     if (!mounted) return;
+    if (dir > 0 && (await _forkFocusEnd() || !mounted)) return; // Fork
     setState(() {
       _sentencesLoading = false;
       _sentenceAtEnd = dir > 0;
@@ -7694,13 +7698,14 @@ class EbookReaderViewState extends State<EbookReaderView> with WidgetsBindingObs
                   child: SizedBox(
                     width: forkWholePixels(cons.maxWidth, ctx),
                     height: forkWholePixels(cons.maxHeight, ctx),
-                    child: viewer,
+                    child: _forkCloseable(viewer), // Fork
                   ),
                 ),
               ),
             ),
           ),
         ),
+        _forkFinishedLayer(), // Fork
         Positioned.fill(
           child: PageCurlLayer(
             controller: _curl,
@@ -8432,6 +8437,7 @@ class EbookReaderViewState extends State<EbookReaderView> with WidgetsBindingObs
     final fgDim = fg.withValues(alpha: 0.6);
     final accent = _accentOn(bg, fg, cs.primary);
 
+    _forkShowOpenError(); // Fork
     // Hold the heavy WebView until the open animation finishes — mounting it
     // mid-transition (e.g. for an already-cached book) stutters the slide-in.
     if (_loading || !_entered) {
@@ -8701,7 +8707,7 @@ class EbookReaderViewState extends State<EbookReaderView> with WidgetsBindingObs
           // The tap zone editor lives in the viewer area, under this layer,
           // so the layer steps aside while the zones are being edited.
           if (_focusView && !_editingTapZones)
-            Positioned.fill(child: _buildSentenceView(bg, fg, fgDim, accent)),
+            Positioned.fill(child: _forkUnlessFinished(_buildSentenceView(bg, fg, fgDim, accent))), // Fork
 
           // Top overlay: what you are reading and how far in. Controls live
           // at the bottom now, in thumb reach. Pinned, it sits above the page

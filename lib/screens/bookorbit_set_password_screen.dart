@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
 import '../services/server_backend.dart';
+import '../services/fork/home_server.dart'; // Fork
 
 /// Picks a new password for a BookOrbit account, then signs in with it.
 /// Pops true once signed in.
@@ -223,7 +224,7 @@ class _BookOrbitSetPasswordScreenState extends State<BookOrbitSetPasswordScreen>
             ),
             if (_error != null) ...[
               const SizedBox(height: 16),
-              Text(_error!, style: tt.bodyMedium?.copyWith(color: cs.error)),
+              Text(ForkHomeServer.hideIn(_error!), style: tt.bodyMedium?.copyWith(color: cs.error)), // Fork
             ],
             const SizedBox(height: 24),
             FilledButton.icon(

@@ -85,6 +85,7 @@ import '../widgets/fork/server_admin_row.dart'; // Fork
 import '../widgets/fork/sheet_opening.dart' show ForkSheetOpeningTile; // Fork
 import '../widgets/fork/fork_settings_screen.dart'; // Fork
 import '../services/fork/library_flow.dart'; // Fork
+import '../services/fork/account_backend.dart'; // Fork
 import '../services/fork/fork_links.dart'; // Fork
 import '../services/fork/phone_notifications.dart' show forkNoteNotificationStart; // Fork
 import '../services/fork/rmab_hidden.dart'; // Fork
@@ -322,14 +323,14 @@ class SettingsScreenState extends State<SettingsScreen> {
   bool _statsTabShown = true;
   bool _liquidGlassNav = false;
   bool _liquidGlassSupported = false;
-  bool _materialExpressive = false;
+  bool _materialExpressive = forkOnBookOrbit(); // Fork: its default
   bool _castThroughPhone = false;
   int _episodeNotifMinutes = 0;
   int _maxConcurrentDownloads = 1;
   bool _hideEbookOnly = false;
   bool _showAudibleRating = true;
   bool _showGoodreadsButton = false;
-  bool _homeCardsOpenDetails = false;
+  bool _homeCardsOpenDetails = forkOnBookOrbit(); // Fork: its default
   bool _showExplicitBadge = true;
   bool _showEbookBadge = true;
   bool _loggingEnabled = false;

@@ -22,6 +22,16 @@ extension ForkBookOrbitSettingsSyncApi on BookOrbitApiService {
         unwrapSettings: true,
       );
 
+  /// The server refuses the newest copy, the one devices sync from.
+  Future<http.Response> forkSettingsSyncDeleteVersion(int id) async {
+    try {
+      await _boDelete('/absorb-settings-sync/versions/$id');
+      return http.Response.bytes(const [], 204);
+    } on _BoHttpError catch (e) {
+      return http.Response.bytes(utf8.encode(e.body), e.status);
+    }
+  }
+
   Future<http.Response> _forkSettingsSyncRead(
     String path, {
     bool unwrapSettings = false,

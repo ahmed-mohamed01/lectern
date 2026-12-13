@@ -51,6 +51,7 @@ import 'fork/refresh_retry.dart'; // Fork
 import 'fork/server_cover_shapes.dart'; // Fork
 import 'fork/lectern_ids.dart'; // Fork
 import 'fork/notification_rules.dart'; // Fork
+import 'fork/title_days.dart'; // Fork
 
 part 'bookorbit_api_service.dart';
 part 'bookorbit_admin_api.dart';
@@ -78,6 +79,7 @@ part 'fork/bookorbit_refresh_guard.dart'; // Fork
 part 'fork/bookorbit_settings_sync_api.dart'; // Fork
 part 'fork/bookorbit_offline_details.dart'; // Fork
 part 'fork/bookorbit_notification_levels.dart'; // Fork
+part 'fork/bookorbit_jump_buckets.dart'; // Fork
 
 /// Outcome of a local-session upsert. [serverTooOld] flags a 404/501 (the
 /// server predates /api/session/local) so the caller can fall back to the

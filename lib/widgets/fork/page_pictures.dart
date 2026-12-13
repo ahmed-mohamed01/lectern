@@ -53,6 +53,44 @@ class ForkPagePictures<T extends Object> {
   }
 }
 
+/// The picture of the page a closing book shows in place of its web view.
+///
+/// Only a reference: [ForkPagePictures] owns every picture and frees it, so
+/// nothing here does. Freeing one here as well freed it twice, and the error
+/// stopped the rest of the reader's clean-up.
+class ForkClosePicture<T extends Object> {
+  T? image;
+  String? _cfi;
+  int _looks = -1;
+  bool _outdated = false;
+
+  /// [picture] shows the page at [cfi] with the look numbered [looks].
+  void put(T picture, String? cfi, int looks) {
+    image = picture;
+    _cfi = cfi;
+    _looks = looks;
+    _outdated = false;
+  }
+
+  /// The page is about to be pictured again only because its highlight
+  /// boxes settled, which takes half a second. [picture] (or the one held)
+  /// still serves a close until then; [looks] is the look after the change.
+  void carry(T? picture, String? cfi, int looks) {
+    final kept = picture ?? ready(cfi, looks - 1);
+    if (kept == null) return;
+    put(kept, cfi, looks);
+    _outdated = true;
+  }
+
+  /// The picture, if it is of the page at [cfi] looking as it does now.
+  T? ready(String? cfi, int looks) =>
+      cfi != null && cfi == _cfi && looks == _looks ? image : null;
+
+  /// Whether the page still has to be pictured.
+  bool wants(String? cfi, int looks) =>
+      cfi != null && (_outdated || ready(cfi, looks) == null);
+}
+
 /// Whether a turn's picture of the page it landed on, taken leaving the
 /// page at [from], still shows the page now at [now]: the turn did land
 /// elsewhere ([from] is not [now], so it was not laid back down) and the

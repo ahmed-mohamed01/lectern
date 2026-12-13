@@ -18,6 +18,7 @@ import 'pdf_reader_view.dart';
 import 'foliate_reader_view.dart';
 import 'overlay_toast.dart';
 import 'fork/mini_player.dart' show forkMiniPlayerReading; // Fork
+import 'fork/reader_route.dart'; // Fork
 
 /// Lower-cased ebook format (no dot) for an ABS ebookFile. Shares the cache's
 /// format-first derivation so the router, cache and readers can never disagree
@@ -120,7 +121,7 @@ Future<void> openEbookReader(
   }
   forkMiniPlayerReading(); // Fork: no paused mini player over a book
   await Navigator.of(context, rootNavigator: true).push(
-    MaterialPageRoute(builder: (_) => viewer),
+    forkReaderRoute(context, (c) => ext == 'epub' ? ForkOpeningScreen(title: title, cover: forkOpeningCover(c, itemId), child: viewer) : viewer), // Fork: closes into the Read button
   );
 }
 
@@ -196,6 +197,7 @@ class _EpubGateState extends State<_EpubGate> {
     }
     final imageEpub = _imageEpub;
     if (imageEpub != null) {
+      ForkOpeningScreen.done(context); // Fork
       return ComicReaderView(
         itemId: widget.itemId,
         title: widget.title,

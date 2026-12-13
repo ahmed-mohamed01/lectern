@@ -12,6 +12,7 @@ name: Lectern Release
 #
 # Signing secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
 # ANDROID_KEY_PASSWORD, ANDROID_KEY_ALIAS (see FORK_NOTES.md, Releases).
+# Optional: LECTERN_SERVER, the private server the login screen opens on.
 
 on:
   workflow_dispatch:
@@ -88,8 +89,22 @@ jobs:
           storeFile=$RUNNER_TEMP/lectern.jks
           EOF
 
+      # The private server the login screen opens on, scrambled so the APK
+      # does not hold it as text. Without the secret the app asks for an
+      # address instead (see FORK_NOTES.md, Releases).
       - name: Build universal and per-ABI APKs
-        run: bash scripts/build-github-apks --build-number=${{ steps.version.outputs.build }}
+        env:
+          LECTERN_SERVER: ${{ secrets.LECTERN_SERVER }}
+        run: |
+          ARGS=(--build-number=${{ steps.version.outputs.build }})
+          if [ -n "$LECTERN_SERVER" ]; then
+            SCRAMBLED=$(python3 scripts/fork/scramble_server.py)
+            echo "::add-mask::$SCRAMBLED"
+            ARGS+=("--dart-define=LECTERN_HOME=$SCRAMBLED")
+          else
+            echo "::warning::No LECTERN_SERVER secret: this release asks for a server address."
+          fi
+          bash scripts/build-github-apks "${ARGS[@]}"
 
       - name: Check the package and signer
         run: |

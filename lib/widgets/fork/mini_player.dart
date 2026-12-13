@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -11,8 +10,11 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/library_provider.dart';
 import '../../services/audio_player_service.dart';
 import '../../services/chromecast_service.dart';
+import '../../services/native_tab_bar.dart';
 import '../../utils/app_platform.dart';
 import '../../utils/duration_format.dart';
+import 'frosted_pill.dart';
+import 'held_insets.dart';
 import 'mini_player_rules.dart';
 import 'player_route.dart';
 
@@ -473,6 +475,9 @@ class _ForkMiniPlayerState extends State<ForkMiniPlayer>
     );
   }
 
+  /// Whether the card has been empty, so the next one grows into place.
+  bool _wasEmpty = false;
+
   /// The card's motion around [child], one tree whether it is shown or
   /// empty: arriving or leaving, it grows and shrinks rather than jumping.
   Widget _motion(Widget child) => ForkCardMotion(
@@ -550,7 +555,10 @@ class _ForkMiniPlayerState extends State<ForkMiniPlayer>
     }
     // Arriving or leaving, the card grows and shrinks rather than jumping.
     // The same tree either way, so an arriving card grows into place.
-    if (itemId == null) return _motion(const SizedBox(width: double.infinity));
+    if (itemId == null) {
+      _wasEmpty = true;
+      return _motion(const SizedBox(width: double.infinity));
+    }
 
     final playing = casting
         ? _forkAudible(_player, _cast)
@@ -651,6 +659,7 @@ class _ForkMiniPlayerState extends State<ForkMiniPlayer>
     Widget Function(bool forward) skip,
     double progress,
   ) {
+    final pill = NativeTabBar.floatingPill;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, _kCardGap, 12, _kCardGap),
       child: GestureDetector(
@@ -673,114 +682,139 @@ class _ForkMiniPlayerState extends State<ForkMiniPlayer>
                 ForkMiniPlayer.hidden.value = true,
             const CustomSemanticsAction(label: _kClearAction): _clear,
           },
-          child: Container(
-            key: _cardKey,
-            height: ForkMiniPlayer.height,
-            clipBehavior: Clip.antiAlias,
-            // The look of the pages' floating switchers (Library's
-            // Library / Series / Authors bar): frosted, tinted, a faint
-            // accent edge, with the card's squarer corners.
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(10)),
-            foregroundDecoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: cs.primary.withValues(alpha: 0.25)),
+          // A card growing into place is clipped to its own room, which
+          // would cut the shadow and then show it whole at once: it comes
+          // in as the card settles instead.
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: _wasEmpty ? 0 : 1, end: 1),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 400),
+            curve: const Interval(0.5, 1),
+            builder: (context, shadow, content) => CustomPaint(
+              painter: pill
+                  ? ForkGlassShadow(ForkGlass.shadow(cs, shadow), radius: 10)
+                  : null,
+              child: content,
             ),
-            child: Stack(
-              alignment: AlignmentDirectional.centerStart,
-              children: [
-                Positioned.fill(
-                  child: BackdropFilter.grouped(
-                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                    child: ColoredBox(color: cs.surface.withValues(alpha: 0.6)),
-                  ),
+            child: Container(
+              key: _cardKey,
+              height: ForkMiniPlayer.height,
+              clipBehavior: Clip.antiAlias,
+              // The look of the pages' floating switchers (Library's
+              // Library / Series / Authors bar), with an accent edge and the
+              // card's squarer corners: [ForkGlass] beside Expressive's tab
+              // pill, upstream's lighter frost without it.
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: cs.primary.withValues(alpha: pill ? 0.4 : 0.25),
                 ),
-                Row(
-                  children: [
-                    const SizedBox(width: 8),
-                    ClipRRect(
-                      key: _coverKey,
-                      borderRadius: BorderRadius.circular(6),
-                      child: SizedBox(width: 48, height: 48, child: cover),
+              ),
+              child: Stack(
+                alignment: AlignmentDirectional.centerStart,
+                children: [
+                  Positioned.fill(
+                    child: BackdropFilter.grouped(
+                      filter: ForkGlass.blur,
+                      child: ColoredBox(
+                        color: pill
+                            ? ForkGlass.tint(cs)
+                            : cs.surface.withValues(alpha: 0.6),
+                      ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      // Large text stays on its two lines in the 64 dp card.
-                      child: MediaQuery.withClampedTextScaling(
-                        maxScaleFactor: 1.3,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                color: cs.onSurface,
-                              ),
-                            ),
-                            if (sub.isNotEmpty)
+                  ),
+                  Row(
+                    children: [
+                      const SizedBox(width: 8),
+                      ClipRRect(
+                        key: _coverKey,
+                        borderRadius: BorderRadius.circular(6),
+                        child: SizedBox(width: 48, height: 48, child: cover),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        // Large text stays on its two lines in the 64 dp card.
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.3,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                sub,
+                                title ?? '',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: cs.onSurfaceVariant,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                  color: cs.onSurface,
                                 ),
                               ),
-                          ],
+                              if (sub.isNotEmpty)
+                                Text(
+                                  sub,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    skip(false),
-                    Semantics(
-                      button: true,
-                      label: playing ? 'Pause' : 'Play',
-                      child: GestureDetector(
-                        // A 48 dp target around the 44 dp button.
-                        behavior: HitTestBehavior.opaque,
-                        onTap: casting
-                            ? _cast.togglePlayPause
-                            : widget.onPlayPause,
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: cs.onSurface,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              playing
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 28,
-                              color: cs.surface,
+                      skip(false),
+                      Semantics(
+                        button: true,
+                        label: playing ? 'Pause' : 'Play',
+                        child: GestureDetector(
+                          // A 48 dp target around the 44 dp button.
+                          behavior: HitTestBehavior.opaque,
+                          onTap: casting
+                              ? _cast.togglePlayPause
+                              : widget.onPlayPause,
+                          child: Padding(
+                            padding: const EdgeInsets.all(2),
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: cs.onSurface,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                size: 28,
+                                color: cs.surface,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    skip(true),
-                    const SizedBox(width: 4),
-                  ],
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 3,
-                  child: LinearProgressIndicator(
-                    value: progress.clamp(0.0, 1.0),
-                    color: cs.primary,
-                    backgroundColor: cs.onSurface.withValues(alpha: 0.12),
+                      skip(true),
+                      const SizedBox(width: 4),
+                    ],
                   ),
-                ),
-              ],
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 3,
+                    child: LinearProgressIndicator(
+                      value: progress.clamp(0.0, 1.0),
+                      color: cs.primary,
+                      backgroundColor: cs.onSurface.withValues(alpha: 0.12),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -861,24 +895,29 @@ Widget forkShellScaffold({
   required Widget body,
   required Widget bottomNavigationBar,
   bool Function(ScrollNotification)? onPageScroll,
-}) => BackdropGroup(
-  // The card, the tab pill and the pages' switchers blur one shared copy
-  // of the page.
-  child: Scaffold(
-  extendBody: onPageScroll != null,
-  body: ValueListenableBuilder<double>(
-    valueListenable: _forkSettledRoom,
-    child: onPageScroll == null
-        ? body
-        : NotificationListener<ScrollNotification>(onNotification: onPageScroll, child: body),
-    builder: (_, room, body) => _ForkCardRoom(room: room, child: body!),
-  ),
-  bottomNavigationBar: bottomNavigationBar,
-  floatingActionButton: const IgnorePointer(
-    child: ExcludeSemantics(child: ForkOverCard(child: SizedBox(width: 1))),
-  ),
-  floatingActionButtonLocation: const _ForkOnNav(),
-  floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
+}) => ForkHeldInsets(
+  child: BackdropGroup(
+    // The card and the pages' switchers blur one shared copy of the page. The
+    // tab pill takes its own, so they show through it as they slide under.
+    child: Scaffold(
+      extendBody: onPageScroll != null,
+      body: ValueListenableBuilder<double>(
+        valueListenable: _forkSettledRoom,
+        child: onPageScroll == null
+            ? body
+            : NotificationListener<ScrollNotification>(
+                onNotification: onPageScroll,
+                child: body,
+              ),
+        builder: (_, room, body) => _ForkCardRoom(room: room, child: body!),
+      ),
+      bottomNavigationBar: bottomNavigationBar,
+      floatingActionButton: const IgnorePointer(
+        child: ExcludeSemantics(child: ForkOverCard(child: SizedBox(width: 1))),
+      ),
+      floatingActionButtonLocation: const _ForkOnNav(),
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
+    ),
   ),
 );
 
@@ -899,6 +938,12 @@ class _ForkOnNav extends FloatingActionButtonLocation {
 /// card shows or hides.
 double forkCardRoom(BuildContext context) =>
     context.dependOnInheritedWidgetOfExactType<_ForkCardRoom>()?.room ?? 0;
+
+/// The floating tabs' room at the bottom of a page that runs on under them,
+/// which its lists and floating things keep clear of. 0 when the tabs take
+/// room of their own.
+double forkTabsRoom(BuildContext context) =>
+    NativeTabBar.overPage ? MediaQuery.paddingOf(context).bottom : 0;
 
 class _ForkCardRoom extends InheritedWidget {
   final double room;
@@ -975,10 +1020,7 @@ class ForkStackOverCard extends StatelessWidget {
                 ignoring: hide,
                 child: ExcludeSemantics(
                   excluding: hide,
-                  child: ForkOverCard(
-                    inset: forkSwitcherInset,
-                    child: c.child,
-                  ),
+                  child: ForkOverCard(inset: forkSwitcherInset, child: c.child),
                 ),
               ),
             ),
@@ -1016,6 +1058,41 @@ class _ForkFabAbove extends FloatingActionButtonLocation {
 
   @override
   int get hashCode => Object.hash(base, room);
+}
+
+/// Round the shell's bottom bar: calls [onGone] once Expressive's floating
+/// pill gives way to the standard bar (Expressive off, E-ink on). Scrolling
+/// shrinks the pill but hides that bar, and on most tabs nothing would bring
+/// back a bar swapped in while the pill was shrunk.
+class ForkPillWatch extends StatefulWidget {
+  final bool floating;
+  final VoidCallback onGone;
+  final Widget child;
+
+  const ForkPillWatch({
+    super.key,
+    required this.floating,
+    required this.onGone,
+    required this.child,
+  });
+
+  @override
+  State<ForkPillWatch> createState() => _ForkPillWatchState();
+}
+
+class _ForkPillWatchState extends State<ForkPillWatch> {
+  @override
+  void didUpdateWidget(ForkPillWatch old) {
+    super.didUpdateWidget(old);
+    if (!old.floating || widget.floating) return;
+    // After the frame: the reveal it moves rebuilds other widgets.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.floating) widget.onGone();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Fork: the phone shell's bottom layers, the mini player over the nav bar,
@@ -1173,7 +1250,10 @@ class _RenderBottomLayers extends RenderBox
     if (c == null) return defaultPaint(context, offset);
     // Under the bar, so it slides away beneath it.
     if (c > 0.02) {
-      context.paintChild(_card, offset + (_card.parentData! as _LayerData).offset);
+      context.paintChild(
+        _card,
+        offset + (_card.parentData! as _LayerData).offset,
+      );
     }
     context.paintChild(_nav, offset);
   }

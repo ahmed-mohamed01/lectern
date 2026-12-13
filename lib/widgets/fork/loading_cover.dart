@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+// The grid tiles reach the fade through this import.
+export 'fading_cover.dart';
+
 /// What a grid cover shows for the frame or two its image takes to come off
 /// disk: the placeholder's gradient without its title and author. Every tile
 /// scrolling in passes through this, and laying out that wrapped text only to
