@@ -7,21 +7,30 @@ import '../../main.dart' show rootNavigatorKey;
 // the account's Lectern settings. Asked by ForkBoSettingsSync's first sync.
 // See FORK_NOTES.md.
 
-const kForkRestoreSettingsTitle = 'Restore your Lectern settings?';
+const kForkRestoreSettingsTitle = 'Restore your settings?';
 const kForkRestoreSettingsYes = 'Restore';
 const kForkRestoreSettingsNo = 'Start fresh';
-const _body =
-    'Restore brings them to this device and keeps them in sync. Start fresh '
-    'keeps the default settings here, with sync off.\n\n'
-    'This is only about the app. Your BookOrbit settings and reading '
-    'progress stay as they are either way.';
+const _intro = 'Lectern settings from another device are saved on BookOrbit.';
+const _note =
+    'Restoring keeps this device in sync. Reading progress is not affected.';
+
+const kForkBackUpSettingsTitle = 'Back up your settings?';
+const kForkBackUpSettingsYes = 'Back up';
+const kForkBackUpSettingsNo = 'Not now';
+const _backUpIntro =
+    'Save your Lectern settings on BookOrbit, so your other devices can '
+    'restore them and stay in sync.';
+const _backUpNote =
+    'Reading progress is not affected. You can change this later in '
+    'Settings > Backup and sync.';
 
 const kForkTurnOnSyncTitle = 'Which settings do you want to keep?';
 const kForkTurnOnSyncStored = 'Use BookOrbit copy';
 const kForkTurnOnSyncMine = 'Use this device';
-const _turnOnBody =
-    'The ones you keep replace the others, and your synced devices follow. '
-    'Your BookOrbit settings and reading progress stay as they are either way.';
+const _turnOnIntro = 'BookOrbit already has a copy of your Lectern settings.';
+const _turnOnNote =
+    'The ones you keep replace the others on every synced device. Reading '
+    'progress is not affected.';
 
 const _poll = Duration(milliseconds: 500);
 
@@ -36,7 +45,22 @@ Future<bool?> forkAskRestoreSettings({
   String? device,
   DateTime? savedAt,
   required Future<bool> Function() wanted,
-}) async {
+}) => _askOnCalmHome(
+  wanted,
+  (_) => ForkRestoreSettingsDialog(device: device, savedAt: savedAt),
+);
+
+/// Asks a new sign-in with nothing stored on BookOrbit whether to start
+/// backing up. True to back up, false for not now, null when [wanted] says
+/// the question no longer applies.
+Future<bool?> forkAskBackUpSettings({
+  required Future<bool> Function() wanted,
+}) => _askOnCalmHome(wanted, (_) => const ForkBackUpSettingsDialog());
+
+Future<bool?> _askOnCalmHome(
+  Future<bool> Function() wanted,
+  WidgetBuilder dialog,
+) async {
   var calm = 0;
   while (calm < _calmPolls) {
     await Future<void>.delayed(_poll);
@@ -48,7 +72,7 @@ Future<bool?> forkAskRestoreSettings({
   return showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => ForkRestoreSettingsDialog(device: device, savedAt: savedAt),
+    builder: dialog,
   );
 }
 
@@ -72,8 +96,11 @@ Future<bool?> forkAskTurnOnSync({String? device, DateTime? savedAt}) async {
     builder: (context) => AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: const Text(kForkTurnOnSyncTitle),
-      content: SingleChildScrollView(
-        child: Text('${_stored(context, device, savedAt)}\n\n$_turnOnBody'),
+      content: _ForkStoredCopyBody(
+        intro: _turnOnIntro,
+        note: _turnOnNote,
+        device: device,
+        savedAt: savedAt,
       ),
       actions: [
         TextButton(
@@ -93,14 +120,94 @@ Future<bool?> forkAskTurnOnSync({String? device, DateTime? savedAt}) async {
   );
 }
 
-/// "BookOrbit has a copy of your app settings from Pixel 9, saved 9 Dec 2026."
-String _stored(BuildContext context, String? device, DateTime? at) {
-  final from = device == null ? '' : ' from $device';
-  final locale = Localizations.localeOf(context).toString();
-  final when = at == null
-      ? ''
-      : ', saved ${DateFormat('d MMM yyyy', locale).format(at.toLocal())}';
-  return 'BookOrbit has a copy of your app settings$from$when.';
+/// "Saved today", "Saved yesterday" or "Saved 9 Dec 2026"; null without a
+/// date.
+String? forkSavedLabel(DateTime? at, {DateTime? now, String? locale}) {
+  if (at == null) return null;
+  final local = at.toLocal();
+  final today = now ?? DateTime.now();
+  final days = DateTime(
+    today.year,
+    today.month,
+    today.day,
+  ).difference(DateTime(local.year, local.month, local.day)).inDays;
+  if (days == 0) return 'Saved today';
+  if (days == 1) return 'Saved yesterday';
+  return 'Saved ${DateFormat('d MMM yyyy', locale).format(local)}';
+}
+
+/// A short line, the stored copy as a card (device and date), then a quiet
+/// note: the facts that matter first, the reassurance last.
+class _ForkStoredCopyBody extends StatelessWidget {
+  const _ForkStoredCopyBody({
+    required this.intro,
+    required this.note,
+    this.device,
+    this.savedAt,
+  });
+
+  final String intro;
+  final String note;
+  final String? device;
+  final DateTime? savedAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final saved = forkSavedLabel(
+      savedAt,
+      locale: Localizations.localeOf(context).toString(),
+    );
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(intro, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.smartphone_rounded, size: 22, color: scheme.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        device ?? 'Another device',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      if (saved != null)
+                        Text(
+                          saved,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            note,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class ForkRestoreSettingsDialog extends StatelessWidget {
@@ -116,8 +223,11 @@ class ForkRestoreSettingsDialog extends StatelessWidget {
       child: AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(kForkRestoreSettingsTitle),
-        content: SingleChildScrollView(
-          child: Text('${_stored(context, device, savedAt)}\n\n$_body'),
+        content: _ForkStoredCopyBody(
+          intro: _intro,
+          note: _note,
+          device: device,
+          savedAt: savedAt,
         ),
         actions: [
           TextButton(
@@ -128,6 +238,49 @@ class ForkRestoreSettingsDialog extends StatelessWidget {
             autofocus: true,
             onPressed: () => Navigator.pop(context, true),
             child: const Text(kForkRestoreSettingsYes),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ForkBackUpSettingsDialog extends StatelessWidget {
+  const ForkBackUpSettingsDialog({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(kForkBackUpSettingsTitle),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_backUpIntro, style: theme.textTheme.bodyMedium),
+              const SizedBox(height: 16),
+              Text(
+                _backUpNote,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text(kForkBackUpSettingsNo),
+          ),
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(kForkBackUpSettingsYes),
           ),
         ],
       ),

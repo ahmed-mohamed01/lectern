@@ -71,6 +71,8 @@ void main() {
   var asked = 0;
   bool? answer;
   bool? winner;
+  var backUpAsked = 0;
+  bool? backUp = true;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -79,6 +81,12 @@ void main() {
     asked = 0;
     answer = null;
     winner = null;
+    backUpAsked = 0;
+    backUp = true;
+    ForkBoSettingsSync.askBackUp = ({required wanted}) async {
+      backUpAsked++;
+      return await wanted() ? backUp : null;
+    };
     ForkTheme.resetForTest();
     ForkBoSettingsSync.askTurnOn = ({device, savedAt}) async {
       asked++;
@@ -355,18 +363,46 @@ void main() {
       expect(await EbookAnnotationService().getAnnotations('book'), hasLength(1));
     });
 
-    test('a new sign-in with nothing stored sends its own', () async {
+    test('a new sign-in with nothing stored asks, then backs up', () async {
       await activate();
       await ForkBoSettingsSync.noteSignIn();
       await attach();
+      expect(backUpAsked, 1);
       expect(await SettingsSyncService().getEnabled(), isTrue);
       expect(server.writes, 1);
+    });
+
+    test('not now leaves sync off, sends nothing and is not asked again', () async {
+      backUp = false;
+      await activate();
+      await ForkBoSettingsSync.noteSignIn();
+      await attach();
+      expect(await SettingsSyncService().getEnabled(), isFalse);
+      expect(server.writes, 0);
+      ForkBoSettingsSync.attach(null);
+      await attach();
+      expect(backUpAsked, 1);
+      expect(server.writes, 0);
+    });
+
+    test('an unanswered backup question comes back on the next start', () async {
+      backUp = null;
+      await activate();
+      await ForkBoSettingsSync.noteSignIn();
+      await attach();
+      expect(await SettingsSyncService().getEnabled(), isFalse);
+      backUp = true;
+      ForkBoSettingsSync.attach(null);
+      await attach();
+      expect(backUpAsked, 2);
+      expect(await SettingsSyncService().getEnabled(), isTrue);
     });
 
     test('a device in use sends its settings when nothing is stored', () async {
       await activate();
       await PlayerSettings.setDefaultSpeed(1.3);
       await attach();
+      expect(backUpAsked, 0);
       expect(await SettingsSyncService().getEnabled(), isTrue);
       expect((server.stored!['settings'] as Map)['defaultSpeed'], 1.3);
     });
@@ -443,7 +479,7 @@ void main() {
       Object? result = 'waiting';
       forkAskTurnOnSync(device: 'Google Pixel 9').then((v) => result = v);
       await tester.pumpAndSettle();
-      expect(find.textContaining('from Google Pixel 9'), findsOneWidget);
+      expect(find.text('Google Pixel 9'), findsOneWidget);
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(result, want);
@@ -466,12 +502,46 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('from Google Pixel 9, saved 9 Dec 2026'), findsOneWidget);
-    expect(find.textContaining('reading progress stay as they are'), findsOneWidget);
+    expect(find.text('Google Pixel 9'), findsOneWidget);
+    expect(find.text('Saved 9 Dec 2026'), findsOneWidget);
+    expect(find.textContaining('Reading progress is not affected'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text(kForkRestoreSettingsTitle), findsOneWidget);
     await tester.tap(find.text(kForkRestoreSettingsNo));
+    await tester.pumpAndSettle();
+    expect(result, isFalse);
+  });
+
+  test('the saved date reads as today, yesterday or a date', () {
+    final now = DateTime(2026, 12, 13, 9);
+    expect(forkSavedLabel(null, now: now), isNull);
+    expect(forkSavedLabel(DateTime(2026, 12, 13, 1), now: now), 'Saved today');
+    expect(forkSavedLabel(DateTime(2026, 12, 12, 23), now: now), 'Saved yesterday');
+    expect(forkSavedLabel(DateTime(2026, 12, 9), now: now), 'Saved 9 Dec 2026');
+  });
+
+  testWidgets('the backup question says where to change it, and back does not answer it', (tester) async {
+    bool? result;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => result = await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => const ForkBackUpSettingsDialog(),
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Settings > Backup and sync'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text(kForkBackUpSettingsTitle), findsOneWidget);
+    await tester.tap(find.text(kForkBackUpSettingsNo));
     await tester.pumpAndSettle();
     expect(result, isFalse);
   });
