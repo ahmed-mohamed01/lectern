@@ -1,11 +1,16 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../services/player_settings.dart';
 import '../books_sheet_shared.dart' show coverGridTileWidth;
+import 'fast_scroller.dart';
+
+export 'fast_scroller.dart'
+    show ForkFastScroll, ForkSparsePages, ForkSparsePlaceholder;
 
 /// A grid cell that spreads tile builds across frames during a scroll.
 ///
@@ -18,6 +23,8 @@ import '../books_sheet_shared.dart' show coverGridTileWidth;
 /// viewport (see [coverGridCacheExtent]), so the tile is in place long before
 /// it is seen. Cells built while the grid is still (first load, a jump, a
 /// programmatic scroll) build at once, so nothing shows up late on screen.
+/// During a fast-scroller jump, a new cell shows a cover placeholder until
+/// the thumb pauses or is released.
 ///
 /// [memo] identifies what the tile shows. When the grid rebuilds around a cell
 /// whose memo is unchanged (a new page of results arriving, a selection
@@ -28,7 +35,16 @@ class DeferredGridCell extends StatefulWidget {
   final Object memo;
   final WidgetBuilder builder;
 
-  const DeferredGridCell({super.key, required this.memo, required this.builder});
+  final ForkFastScroll? fastScroll;
+  final double placeholderRatio;
+
+  const DeferredGridCell({
+    super.key,
+    required this.memo,
+    required this.builder,
+    this.fastScroll,
+    this.placeholderRatio = 1,
+  });
 
   @override
   State<DeferredGridCell> createState() => _DeferredGridCellState();
@@ -40,12 +56,32 @@ class _DeferredGridCellState extends State<DeferredGridCell> {
   Widget? _child;
   Object? _childMemo;
 
+  ValueListenable<bool>? _heldForJump;
+
+  bool _holdForJump() {
+    final moving = widget.fastScroll?.moving;
+    if (moving == null || !moving.value) return false;
+    _heldForJump = moving;
+    moving.addListener(_resumeAfterJump);
+    return true;
+  }
+
+  void _resumeAfterJump() {
+    if (_heldForJump!.value) return;
+    _heldForJump!.removeListener(_resumeAfterJump);
+    _heldForJump = null;
+    _release();
+  }
+
   void _release() {
-    if (mounted && !_ready) setState(() => _ready = true);
+    if (mounted && !_ready && !_holdForJump()) {
+      setState(() => _ready = true);
+    }
   }
 
   @override
   void dispose() {
+    _heldForJump?.removeListener(_resumeAfterJump);
     _CellQueue.remove(this);
     super.dispose();
   }
@@ -55,10 +91,17 @@ class _DeferredGridCellState extends State<DeferredGridCell> {
     if (!_decided) {
       _decided = true;
       final position = Scrollable.maybeOf(context)?.position;
-      _ready = position == null || !_CellQueue.userScrolling(position);
-      if (!_ready) _CellQueue.add(this, position!);
+      if (!_holdForJump()) {
+        _ready = position == null || !_CellQueue.userScrolling(position);
+        if (!_ready) _CellQueue.add(this, position!);
+      }
     }
-    if (!_ready) return const SizedBox.expand();
+    if (!_ready) {
+      // A tile taking over from a placeholder on screen keeps it meanwhile.
+      return _heldForJump == null && widget.fastScroll?.hasSparseGrid != true
+          ? const SizedBox.expand()
+          : ForkCoverPlaceholder(ratio: widget.placeholderRatio);
+    }
     if (_child == null || _childMemo != widget.memo) {
       _child = widget.builder(context);
       _childMemo = widget.memo;

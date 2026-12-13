@@ -448,7 +448,8 @@ extension _ForkLibraryBookCount on LibraryScreenState {
   /// Asks the server how many books the listing holds as its first page
   /// loads: one item of the same listing with series not collapsed, whose
   /// total is the books. A failed ask leaves the count as it was.
-  void _forkAskBookTotal(LibraryProvider lib, ApiService api, String? filter) {
+  void _forkAskBookTotal(LibraryProvider lib, ApiService api, String? filter, String sort, int desc) {
+    _forkConfigureFastBooks(lib, api, filter, sort, desc);
     _forkRestartSeries(offline: false);
     // Once per listing, not per page scrolled.
     if (_items.isEmpty) lib.forkRefreshSnapshot();

@@ -66,6 +66,7 @@ mixin _ForkSearchToggle on State<LibraryScreen>, TickerProvider {
   }
 
   void _forkDisposeSearchToggle() {
+    (this as LibraryScreenState)._forkDisposeFastScroll();
     _forkFocus.removeListener(_forkMaybeFold);
     _forkSearchText.removeListener(_forkMaybeFold);
     _forkSearchAnim.dispose();

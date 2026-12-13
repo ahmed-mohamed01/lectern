@@ -2,6 +2,7 @@ import 'package:absorb/services/player_settings.dart';
 import 'package:absorb/widgets/fork/cached_text.dart';
 import 'package:absorb/widgets/fork/deferred_grid_cell.dart';
 import 'package:absorb/widgets/fork/eased_progress.dart';
+import 'package:absorb/widgets/fork/fast_scroller.dart' show ForkCoverPlaceholder;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,6 +87,28 @@ void main() {
       expect(frames, lessThanOrEqualTo(6));
       expect(find.byType(Text), findsNWidgets(30));
       expect(DeferredGridCellQueue.holdsPosition, isFalse);
+    });
+
+    testWidgets('a tile taking over from a placeholder never blinks', (tester) async {
+      final state = ForkFastScroll()..sparseListing = 'books';
+      addTearDown(state.dispose);
+      state.sparse.reset('books', 200);
+      Widget cell(Widget child) => MaterialApp(
+            home: SingleChildScrollView(
+              controller: controller,
+              child: SizedBox(height: 900, width: 100, child: child),
+            ),
+          );
+      await tester.pumpWidget(
+          cell(ForkSparsePlaceholder(state: state, index: 90, ratio: 1)));
+      (controller.position as ScrollPositionWithSingleContext)
+          .updateUserScrollDirection(ScrollDirection.reverse);
+      await tester.pumpWidget(cell(DeferredGridCell(
+          memo: 0, fastScroll: state, builder: (_) => const Text('tile'))));
+      expect(find.byType(ForkCoverPlaceholder), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(find.text('tile'), findsOneWidget);
+      expect(find.byType(ForkCoverPlaceholder), findsNothing);
     });
 
     testWidgets('the queue lets go of the scroll position', (tester) async {

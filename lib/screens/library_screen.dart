@@ -66,12 +66,13 @@ import '../services/fork/single_book_series.dart'; // Fork
 import '../services/fork/cover_memory.dart' show coverGridScrollPhysics; // Fork
 import '../widgets/fork/mini_player.dart' show ForkStackOverCard, forkAboveCard, forkCardRoom, forkTabsRoom; // Fork
 import '../services/fork/requests_library.dart'; // Fork
-import '../widgets/fork/scroll_haptics.dart' show forkLibraryScrollTick, ForkHaptics; // Fork
+import '../widgets/fork/fast_scroller.dart'; // Fork
 import '../services/fork/library_book_count.dart'; // Fork
 import '../services/fork/rmab_hidden.dart'; // Fork
 
 part 'fork/library_search_toggle.dart'; // Fork
 part 'fork/library_screen_fork.dart'; // Fork
+part 'fork/library_fast_scroll.dart'; // Fork
 
 /// Responsive grid column count based on available width and the cover size
 /// setting; scales up on tablets/iPads.
@@ -1548,7 +1549,7 @@ class LibraryScreenState extends State<LibraryScreen>
     final filterSubscribed = _filter == LibraryFilter.subscribed;
     final useClientFilter = filterDownloaded || filterSubscribed;
     final fetchAll = _sort == LibrarySort.random || useClientFilter;
-    _forkAskBookTotal(lib, api, filter); // Fork
+    _forkAskBookTotal(lib, api, filter, sort, desc); // Fork
 
     if (fetchAll) {
       // Paginate through ALL items for client-side filters / random sort
@@ -1615,7 +1616,7 @@ class LibraryScreenState extends State<LibraryScreen>
       final pageIndex = _loadedCount ~/ limit;
       debugPrint('[LibPage] request page=$pageIndex limit=$limit loaded=$_loadedCount');
       final sw = Stopwatch()..start();
-      final result = await api.getLibraryItems(
+      final result = await _forkPages(api).getLibraryItems( // Fork
         lib.selectedLibraryId!,
         page: pageIndex,
         limit: limit,
@@ -3201,7 +3202,7 @@ class LibraryScreenState extends State<LibraryScreen>
               children: [
                 NotificationListener<ScrollNotification>(
                   onNotification: (n) {
-                    forkLibraryScrollTick(n); // Fork: scroll haptics
+                    if (_forkLibraryScroll(n)) return false; // Fork
                     if (n is ScrollUpdateNotification) {
                       _revealDriver.noteScroll(
                         n.scrollDelta ?? 0,
@@ -3241,6 +3242,7 @@ class LibraryScreenState extends State<LibraryScreen>
                     },
                   ),
                 ),
+                _forkFastScroller(libWatch), // Fork
                 if (hasTabs && !_isInSearchMode && !desktopWorkspace && !glassPill)
                   Positioned(
                     left: 0,
@@ -4375,7 +4377,7 @@ class LibraryScreenState extends State<LibraryScreen>
   }
 
   List<Map<String, dynamic>> _visibleLibraryItems(LibraryProvider lib) {
-    if (_filter != LibraryFilter.subscribed) return forkUncollapseSingles(_items); // Fork: one-book series as books
+    if (_filter != LibraryFilter.subscribed) return _forkVisibleBooks(lib); // Fork
     return _items.where((item) {
       final id = item['id'] as String?;
       return id != null && lib.isPodcastSubscribed(id);
