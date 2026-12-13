@@ -137,6 +137,11 @@ class ForkBoSettingsSync {
   })
   askRestore = forkAskRestoreSettings;
 
+  /// Asks a new sign-in with nothing stored whether to start backing up.
+  @visibleForTesting
+  static Future<bool?> Function({required Future<bool> Function() wanted})
+  askBackUp = forkAskBackUpSettings;
+
   /// Asks whose settings win when sync is switched on: true for the stored
   /// copy, false for this device's, null to leave sync off.
   @visibleForTesting
@@ -222,8 +227,9 @@ class ForkBoSettingsSync {
   /// Sync is on by default on BookOrbit, but only once a first sync has
   /// worked. The sync service sends before it fetches on a device that never
   /// synced, so simply defaulting the switch to on would let a new phone
-  /// replace the stored copy with factory settings. With nothing stored this
-  /// device sends its own. With a copy stored, a device new to the account
+  /// replace the stored copy with factory settings. With nothing stored, a
+  /// device new to the account asks whether to back up (not now leaves sync
+  /// off); one already in use sends its own. With a copy stored, a device new to the account
   /// asks whether to restore it; one already in use stays off, as either way
   /// round would overwrite something. Starting fresh leaves sync off too: on,
   /// it would reset the account's other devices. A switch the user has
@@ -240,6 +246,15 @@ class ForkBoSettingsSync {
       final stored = _note(await api.forkSettingsSyncGet(), account);
       if (!await undecided()) return;
       if (stored.statusCode == 404) {
+        if (await ScopedPrefs.getBool(_newHereKey) == true) {
+          final backUp = await askBackUp(wanted: undecided);
+          if (backUp == null || !await undecided()) return;
+          if (!backUp) {
+            await sync.setEnabled(false);
+            await ScopedPrefs.remove(_newHereKey);
+            return;
+          }
+        }
         if (!await _runFirst(sync.push)) return;
       } else {
         if (stored.statusCode != 200) return;
@@ -256,9 +271,7 @@ class ForkBoSettingsSync {
           await ScopedPrefs.remove(_newHereKey);
           return;
         }
-        final restored = await _runFirst(
-          () => sync.pull(force: true),
-        );
+        final restored = await _runFirst(() => sync.pull(force: true));
         showNavigatorOverlayToast(
           rootNavigatorKey.currentState,
           restored ? kForkBoSettingsRestored : kForkBoRestoreFailed,
